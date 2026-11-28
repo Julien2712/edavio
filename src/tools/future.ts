@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Download as DownloadIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2 } from 'lucide-react'
+import { Download as DownloadIcon, LayoutGrid, Lock as LockIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2 } from 'lucide-react'
 import type { ToolModule } from '@/core/tools/types'
 
 /** Placeholders so the shell already shows the platform roadmap. */
@@ -228,4 +228,46 @@ export const videoDownloader: ToolModule = {
   acceptedMimeTypes: [],
   status: 'available',
   component: lazy(() => import('./convert/DownloadPage')),
+}
+
+export const pdfOrganizer: ToolModule = {
+  id: 'pdf-organizer',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfOrganizer.name',
+  descriptionKey: 'tools.pdfOrganizer.description',
+  icon: LayoutGrid,
+  route: '/pdf-tools/organize',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfOrganizer')),
+}
+
+export const pdfProtect: ToolModule = {
+  id: 'pdf-protect',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfProtect.name',
+  descriptionKey: 'tools.pdfProtect.description',
+  icon: LockIcon,
+  route: '/pdf-tools/protect',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfProtect')),
+}
+
+export const pdfOcr: ToolModule = {
+  id: 'pdf-ocr',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfOcr.name',
+  descriptionKey: 'tools.pdfOcr.description',
+  icon: ScanText,
+  route: '/pdf-tools/ocr',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfOcr')),
 }

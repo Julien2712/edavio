@@ -31,7 +31,8 @@
       "compressHint": "Réduisez le poids de vos fichiers sans perte visible",
       "convertHint": "Changez le format de vos images et documents",
       "createHint": "Partez de zéro : PDF, document, tableur ou présentation",
-      "downloadHint": "Téléchargez une vidéo ou un son depuis un lien (YouTube et plus)"
+      "downloadHint": "Téléchargez une vidéo ou un son depuis un lien (YouTube et plus)",
+      "pdfHint": "Organiser, protéger et rendre vos PDF scannés cherchables"
     },
     "privacyNote": "Vos fichiers restent sur votre appareil. Aucun envoi de données, aucun compte requis.",
     "heroFeature1": "Sans internet",
@@ -366,6 +367,18 @@
     "videoDownloader": {
       "name": "Télécharger une vidéo",
       "description": "Depuis un lien YouTube et plus de 1000 sites"
+    },
+    "pdfOrganizer": {
+      "name": "Organiser un PDF",
+      "description": "Fusionner, découper, réordonner, pivoter et supprimer des pages."
+    },
+    "pdfProtect": {
+      "name": "Protéger un PDF",
+      "description": "Verrouiller un PDF avec un mot de passe et limiter les droits."
+    },
+    "pdfOcr": {
+      "name": "OCR (PDF scanné)",
+      "description": "Reconnaître le texte d'un PDF scanné pour le rendre cherchable."
     }
   },
   "notFound": {
@@ -379,7 +392,8 @@
     "read": "Lecture",
     "compress": "Compression",
     "convert": "Conversion",
-    "download": "Téléchargement"
+    "download": "Téléchargement",
+    "pdf": "Outils PDF"
   },
   "sectionHints": {
     "create": "Créer de nouveaux fichiers de zéro",
@@ -1131,5 +1145,75 @@
     "system": "Système",
     "light": "Clair",
     "dark": "Sombre"
+  },
+  "pdftools": {
+    "org": {
+      "drop": "Déposez un ou plusieurs PDF ici ou cliquez pour parcourir",
+      "dropHint": "Plusieurs fichiers = fusion",
+      "openError": "Impossible d'ouvrir ce PDF",
+      "addPdf": "Ajouter un PDF",
+      "rotL": "Pivoter à gauche",
+      "rotR": "Pivoter à droite",
+      "duplicate": "Dupliquer",
+      "delete": "Supprimer",
+      "all": "Tout sélectionner",
+      "none": "Tout désélectionner",
+      "pages": "pages",
+      "selected": "sélectionnée(s)",
+      "clear": "Tout effacer",
+      "hint": "Cliquez sur les pages pour les sélectionner, glissez-les pour les réordonner. Sans sélection, la rotation s'applique à toutes les pages.",
+      "export": "Exporter",
+      "merge": "Fusionner en un PDF",
+      "single": "Un seul PDF",
+      "splitEvery": "Découper tous les N pages",
+      "splitRanges": "Découper par plages",
+      "extract": "Extraire la sélection",
+      "every": "Un fichier toutes les",
+      "pagesUnit": "page(s)",
+      "ranges": "Plages",
+      "extractHint": "Seules les pages sélectionnées sont exportées.",
+      "mergeHint": "Toutes les pages, dans l'ordre affiché, forment un seul PDF.",
+      "singleHint": "Exporte le PDF avec vos modifications (ordre, rotations, suppressions).",
+      "exportBtn": "Exporter",
+      "needSelection": "Sélectionnez au moins une page.",
+      "needRanges": "Indiquez des plages valides, par exemple 1-3, 5.",
+      "exportError": "Échec de l'export."
+    },
+    "protect": {
+      "drop": "Déposez un PDF ici ou cliquez pour parcourir",
+      "change": "Changer",
+      "password": "Mot de passe d'ouverture",
+      "pw": "Mot de passe",
+      "pw2": "Confirmer le mot de passe",
+      "tooShort": "4 caractères minimum.",
+      "mismatch": "Les mots de passe ne correspondent pas.",
+      "permissions": "Droits",
+      "allowPrint": "Autoriser l'impression",
+      "allowCopy": "Autoriser la copie du texte",
+      "allowEdit": "Autoriser la modification et les annotations",
+      "note": "Chiffrement AES 128 bits. Conservez bien le mot de passe : il ne peut pas être récupéré.",
+      "run": "Protéger et télécharger",
+      "done": "PDF protégé téléchargé.",
+      "error": "Impossible de protéger ce PDF.",
+      "alreadyEncrypted": "Ce PDF est déjà protégé."
+    },
+    "ocr": {
+      "drop": "Déposez un PDF scanné ici ou cliquez pour parcourir",
+      "hint": "Le texte reconnu est ajouté de façon invisible, l'apparence ne change pas",
+      "change": "Changer",
+      "languages": "Langues du document",
+      "precision": "Précision",
+      "fast": "Rapide",
+      "balanced": "Équilibrée",
+      "precise": "Précise",
+      "note": "La reconnaissance se fait sur votre ordinateur, sans envoi de données. Comptez quelques secondes par page.",
+      "run": "Lancer l'OCR et télécharger",
+      "page": "Page",
+      "loading": "Chargement du moteur…",
+      "cancel": "Annuler",
+      "done": "PDF cherchable téléchargé",
+      "words": "mots",
+      "error": "L'OCR a échoué."
+    }
   }
 }

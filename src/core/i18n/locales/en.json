@@ -31,7 +31,8 @@
       "compressHint": "Reduce file size without visible quality loss",
       "convertHint": "Convert your images and documents between formats",
       "createHint": "Start from scratch: PDF, document, spreadsheet or presentation",
-      "downloadHint": "Download a video or audio from a link (YouTube and more)"
+      "downloadHint": "Download a video or audio from a link (YouTube and more)",
+      "pdfHint": "Organize, protect and make scanned PDFs searchable"
     },
     "privacyNote": "Your files stay on your device. No uploads, no account required.",
     "heroFeature1": "No internet needed",
@@ -366,6 +367,18 @@
     "videoDownloader": {
       "name": "Download a video",
       "description": "From a YouTube link and 1000+ sites"
+    },
+    "pdfOrganizer": {
+      "name": "Organize a PDF",
+      "description": "Merge, split, reorder, rotate and delete pages."
+    },
+    "pdfProtect": {
+      "name": "Protect a PDF",
+      "description": "Lock a PDF with a password and restrict permissions."
+    },
+    "pdfOcr": {
+      "name": "OCR (scanned PDF)",
+      "description": "Recognize the text of a scanned PDF to make it searchable."
     }
   },
   "notFound": {
@@ -379,7 +392,8 @@
     "read": "Read",
     "compress": "Compress",
     "convert": "Convert",
-    "download": "Download"
+    "download": "Download",
+    "pdf": "PDF tools"
   },
   "sectionHints": {
     "create": "Create new files from scratch",
@@ -1130,5 +1144,75 @@
     "system": "System",
     "light": "Light",
     "dark": "Dark"
+  },
+  "pdftools": {
+    "org": {
+      "drop": "Drop one or more PDFs here or click to browse",
+      "dropHint": "Several files = merge",
+      "openError": "This PDF can't be opened",
+      "addPdf": "Add a PDF",
+      "rotL": "Rotate left",
+      "rotR": "Rotate right",
+      "duplicate": "Duplicate",
+      "delete": "Delete",
+      "all": "Select all",
+      "none": "Deselect all",
+      "pages": "pages",
+      "selected": "selected",
+      "clear": "Clear all",
+      "hint": "Click pages to select them, drag to reorder. With no selection, rotation applies to every page.",
+      "export": "Export",
+      "merge": "Merge into one PDF",
+      "single": "Single PDF",
+      "splitEvery": "Split every N pages",
+      "splitRanges": "Split by ranges",
+      "extract": "Extract selection",
+      "every": "One file every",
+      "pagesUnit": "page(s)",
+      "ranges": "Ranges",
+      "extractHint": "Only the selected pages are exported.",
+      "mergeHint": "All pages, in the displayed order, form a single PDF.",
+      "singleHint": "Exports the PDF with your changes (order, rotations, deletions).",
+      "exportBtn": "Export",
+      "needSelection": "Select at least one page.",
+      "needRanges": "Enter valid ranges, for example 1-3, 5.",
+      "exportError": "Export failed."
+    },
+    "protect": {
+      "drop": "Drop a PDF here or click to browse",
+      "change": "Change",
+      "password": "Opening password",
+      "pw": "Password",
+      "pw2": "Confirm password",
+      "tooShort": "4 characters minimum.",
+      "mismatch": "Passwords do not match.",
+      "permissions": "Permissions",
+      "allowPrint": "Allow printing",
+      "allowCopy": "Allow copying text",
+      "allowEdit": "Allow editing and annotations",
+      "note": "128-bit AES encryption. Keep the password safe: it cannot be recovered.",
+      "run": "Protect and download",
+      "done": "Protected PDF downloaded.",
+      "error": "This PDF could not be protected.",
+      "alreadyEncrypted": "This PDF is already protected."
+    },
+    "ocr": {
+      "drop": "Drop a scanned PDF here or click to browse",
+      "hint": "Recognized text is added invisibly, the look does not change",
+      "change": "Change",
+      "languages": "Document languages",
+      "precision": "Precision",
+      "fast": "Fast",
+      "balanced": "Balanced",
+      "precise": "Precise",
+      "note": "Recognition runs on your computer, nothing is uploaded. Allow a few seconds per page.",
+      "run": "Run OCR and download",
+      "page": "Page",
+      "loading": "Loading the engine…",
+      "cancel": "Cancel",
+      "done": "Searchable PDF downloaded",
+      "words": "words",
+      "error": "OCR failed."
+    }
   }
 }

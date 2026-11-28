@@ -14,6 +14,7 @@ export function PlannedTool({
   children,
   hideDrop,
   live,
+  wide,
 }: {
   toolId: string
   formats: string[]
@@ -22,6 +23,8 @@ export function PlannedTool({
   hideDrop?: boolean
   /** the tool is functional: no "coming soon" badge, notice or roadmap */
   live?: boolean
+  /** use the full page width instead of the narrow reading column */
+  wide?: boolean
 }) {
   const { t } = useTranslation()
   const tool = ToolRegistry.get(toolId)
@@ -46,7 +49,7 @@ export function PlannedTool({
         </nav>
       )}
 
-      <div className="max-w-3xl">
+      <div className={wide ? undefined : 'max-w-3xl'}>
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-xl font-semibold tracking-tight text-[var(--color-text-primary)]">{t(tool.nameKey)}</h2>

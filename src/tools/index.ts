@@ -20,6 +20,9 @@ import {
   imageConverter,
   pdfCompressor,
   videoDownloader,
+  pdfOrganizer,
+  pdfProtect,
+  pdfOcr,
 } from './future'
 
 // Adding a new tool = create its module + register it here. Nothing else changes.
@@ -42,6 +45,9 @@ ToolRegistry.register(pdfEditor)
   .register(pdfImages)
   .register(spreadsheetConverter)
   .register(mediaConverter)
+  .register(pdfOrganizer)
+  .register(pdfProtect)
+  .register(pdfOcr)
   .register(videoDownloader)
 
 export { ToolRegistry }

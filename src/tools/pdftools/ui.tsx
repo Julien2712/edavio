@@ -1,0 +1,34 @@
+import { useRef, type ReactNode } from 'react'
+import { Upload } from 'lucide-react'
+import { cn } from '@/lib/utils'
+
+export function DropZone({ accept, re, multiple, onFiles, label, hint, compact }: { accept: string; re: RegExp; multiple?: boolean; onFiles: (f: File[]) => void; label: string; hint?: string; compact?: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
+  const take = (list: FileList | File[]) => { const f = [...list].filter((x) => re.test(x.name)); if (f.length) onFiles(multiple ? f : f.slice(0, 1)) }
+  return (
+    <>
+      <div role="button" tabIndex={0} onClick={() => input.current?.click()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}
+        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); take(e.dataTransfer.files) }}
+        className={cn('flex cursor-pointer flex-col items-center gap-3 rounded-2xl border border-dashed border-[var(--color-border)] bg-[var(--color-surface)] px-6 text-center transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-light)]', compact ? 'py-6' : 'py-12')}>
+        <div className="flex size-11 items-center justify-center rounded-xl bg-[var(--color-surface-sunken)] text-[var(--color-text-tertiary)]"><Upload className="size-5" aria-hidden /></div>
+        <p className="text-sm font-medium text-[var(--color-text-primary)]">{label}</p>
+        {hint && <p className="text-xs text-[var(--color-text-tertiary)]">{hint}</p>}
+      </div>
+      <input ref={input} type="file" multiple={multiple} accept={accept} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) take(e.target.files); e.target.value = '' }} />
+    </>
+  )
+}
+
+export function Panel({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-[var(--color-border)] p-5">
+      {title && <h3 className="mb-3 text-xs font-medium uppercase tracking-widest text-[var(--color-text-tertiary)]">{title}</h3>}
+      {children}
+    </div>
+  )
+}
+
+export function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return <button type="button" onClick={onClick} className={cn('rounded-lg border px-3 py-1.5 text-sm', active ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]' : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]')}>{children}</button>
+}
+

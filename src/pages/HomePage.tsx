@@ -164,6 +164,16 @@ const SECTIONS: HomeSection[] = [
     ],
   },
   {
+    id: 'pdf',
+    titleKey: 'sections.pdf',
+    subtitleKey: 'home.sections.pdfHint',
+    accentColor: '',
+    headerBg: '',
+    headerText: '',
+    route: '/pdf-tools/organize',
+    tools: [],
+  },
+  {
     id: 'download',
     titleKey: 'sections.download',
     subtitleKey: 'home.sections.downloadHint',
@@ -179,6 +189,7 @@ const SECTION_ICON_BG: Record<string, string> = {
   read: 'bg-sky-100 text-sky-600 dark:bg-sky-900/60 dark:text-sky-400',
   compress: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-400',
   convert: 'bg-orange-100 text-orange-600 dark:bg-orange-900/60 dark:text-orange-400',
+  pdf: '',
   download: 'bg-rose-100 text-rose-600 dark:bg-rose-900/60 dark:text-rose-400',
 }
 for (const sec of SECTIONS) {
