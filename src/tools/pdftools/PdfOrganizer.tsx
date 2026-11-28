@@ -8,22 +8,11 @@ import { PlannedTool } from '../planned/PlannedTool'
 import { baseName, fmtSize, loadPdfJs, saveBlob, zipFiles } from '../shared/util'
 import { cn } from '@/lib/utils'
 import { Chip, DropZone, Panel } from './ui'
+import { parseRanges } from './ranges'
 
 interface Source { id: string; name: string; bytes: Uint8Array; doc: PDFDocumentProxy; n: number }
 interface Pg { id: string; src: string; index: number; rot: number }
 type Mode = 'merge' | 'every' | 'ranges' | 'selected'
-
-/** "1-3, 5, 7-9" → [[1,2,3],[5],[7,8,9]] (1-based, clipped to the page count) */
-export function parseRanges(text: string, max: number): number[][] {
-  const out: number[][] = []
-  for (const part of text.split(',')) {
-    const m = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/)
-    if (!m) continue
-    const a = Math.max(1, +m[1]!), b = Math.min(max, +(m[2] ?? m[1]!))
-    if (a <= b) out.push(Array.from({ length: b - a + 1 }, (_, i) => a + i))
-  }
-  return out
-}
 
 export default function PdfOrganizerPage() {
   const { t } = useTranslation()

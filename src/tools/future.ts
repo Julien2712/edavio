@@ -69,7 +69,7 @@ export const fileCompressor: ToolModule = {
   nameKey: 'tools.fileCompressor.name',
   descriptionKey: 'tools.fileCompressor.description',
   icon: Minimize2,
-  route: '/compress',
+  route: '/compress/files',
   features: [],
   acceptedMimeTypes: [],
   status: 'available',

@@ -14,7 +14,8 @@
     "predev": "node scripts/copy-assets.mjs",
     "predev:web": "node scripts/copy-assets.mjs",
     "prebuild": "node scripts/copy-assets.mjs",
-    "release": "npm run build && electron-builder --publish always"
+    "release": "npm run build && electron-builder --publish always",
+    "test": "vitest run"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
@@ -63,6 +64,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.3.6",
+    "vitest": "^5.1.2",
     "wait-on": "^9.5.1"
   },
   "main": "electron/main.mjs",

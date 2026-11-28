@@ -1116,7 +1116,8 @@
     "toc": "Table of contents",
     "font": "Serif font",
     "sepia": "Sepia",
-    "dark2": "Dark"
+    "dark2": "Dark",
+    "light": "Light"
   },
   "download": {
     "desktopOnly": "This feature is only available in the Edavio desktop app.",

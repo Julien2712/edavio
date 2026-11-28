@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { asciiName, safeName } from './names.mjs'
 
 const binDir = () => path.join(app.getPath('userData'), 'bin')
 const ownBinary = () => path.join(binDir(), process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp')
@@ -20,9 +21,6 @@ const hasNode = async () => (nodeOnPath ??= !!(await run('node', ['--version']))
 const runtimeArgs = async () => ['--js-runtimes', (await hasNode()) ? 'node' : `node:${process.execPath}`]
 const runtimeEnv = async () => ({ ...((await hasNode()) ? process.env : { ...process.env, ELECTRON_RUN_AS_NODE: '1' }), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' })
 
-/** Title as a safe Windows file name: accents kept; if the system refuses them, plain letters (é → e). */
-const safeName = (t) => t.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '')
-const asciiName = (t) => safeName(t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, ''))
 function uniquePath(dir, base, ext) {
   let n = 1, f = path.join(dir, `${base}${ext}`)
   while (fs.existsSync(f)) f = path.join(dir, `${base} (${++n})${ext}`)
