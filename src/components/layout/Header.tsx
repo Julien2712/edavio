@@ -6,6 +6,7 @@ import { TOOL_SECTIONS } from '@/core/tools/types'
 import { ToolRegistry } from '@/tools'
 import { cn } from '@/lib/utils'
 import { LanguageSwitcher } from './LanguageSwitcher'
+import { ThemeSwitcher } from './ThemeSwitcher'
 
 export function Header() {
   const ws = useWorkspace()
@@ -71,6 +72,7 @@ export function Header() {
           {t('privacy.localShort')}
         </span>
 
+        <ThemeSwitcher />
         <LanguageSwitcher />
       </div>
     </header>

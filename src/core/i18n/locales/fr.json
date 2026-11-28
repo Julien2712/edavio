@@ -1125,5 +1125,11 @@
     "update": "mettre à jour",
     "rights": "À utiliser pour du contenu dont vous avez le droit de disposer.",
     "preparing": "Préparation…"
+  },
+  "theme": {
+    "label": "Thème",
+    "system": "Système",
+    "light": "Clair",
+    "dark": "Sombre"
   }
 }
