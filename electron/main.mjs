@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, net, protocol, session, shell } from 'elect
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { registerYtDlp } from './ytdlp.mjs'
+import { setupAutoUpdate } from './updater.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DEV_URL = 'http://127.0.0.1:5173'
@@ -80,6 +81,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(() => {
     registerYtDlp(() => BrowserWindow.getAllWindows()[0])
+    setupAutoUpdate(() => BrowserWindow.getAllWindows()[0])
     protocol.handle('app', (req) => {
       const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
       const file = path.normalize(path.join(DIST, rel))

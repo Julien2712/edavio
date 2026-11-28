@@ -1,7 +1,7 @@
 {
   "name": "edavio",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n vite,app -c blue,green \"vite\" \"wait-on tcp:127.0.0.1:5173 && electron .\"",
@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "predev": "node scripts/copy-assets.mjs",
     "predev:web": "node scripts/copy-assets.mjs",
-    "prebuild": "node scripts/copy-assets.mjs"
+    "prebuild": "node scripts/copy-assets.mjs",
+    "release": "npm run build && electron-builder --publish always"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
@@ -27,6 +28,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "docx": "^9.16.1",
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "ffmpeg-static": "^5.3.0",
     "i18next": "^27.2.9",
@@ -77,19 +79,49 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "artifactName": "Edavio-${version}.${ext}"
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "artifactName": "Edavio-${version}.${ext}"
     },
     "directories": {
       "output": "release"
     },
     "asarUnpack": [
       "node_modules/ffmpeg-static/**"
+    ],
+    "artifactName": "Edavio-Setup-${version}.${ext}",
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Julien2712",
+        "repo": "edavio"
+      }
     ]
+  },
+  "homepage": "https://github.com/Julien2712/edavio",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Julien2712/edavio.git"
   }
 }
