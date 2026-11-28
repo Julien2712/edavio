@@ -30,7 +30,8 @@
       "readHint": "Open and browse your documents comfortably",
       "compressHint": "Reduce file size without visible quality loss",
       "convertHint": "Convert your images and documents between formats",
-      "createHint": "Start from scratch: PDF, document, spreadsheet or presentation"
+      "createHint": "Start from scratch: PDF, document, spreadsheet or presentation",
+      "downloadHint": "Download a video or audio from a link (YouTube and more)"
     },
     "privacyNote": "Your files stay on your device. No uploads, no account required.",
     "heroFeature1": "No internet needed",
@@ -377,7 +378,8 @@
     "edit": "Edit",
     "read": "Read",
     "compress": "Compress",
-    "convert": "Convert"
+    "convert": "Convert",
+    "download": "Download"
   },
   "sectionHints": {
     "create": "Create new files from scratch",

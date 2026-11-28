@@ -18,7 +18,30 @@ const ffmpegPath = ffmpegStatic ? String(ffmpegStatic).replace('app.asar', 'app.
 let nodeOnPath
 const hasNode = async () => (nodeOnPath ??= !!(await run('node', ['--version'])))
 const runtimeArgs = async () => ['--js-runtimes', (await hasNode()) ? 'node' : `node:${process.execPath}`]
-const runtimeEnv = async () => ((await hasNode()) ? process.env : { ...process.env, ELECTRON_RUN_AS_NODE: '1' })
+const runtimeEnv = async () => ({ ...((await hasNode()) ? process.env : { ...process.env, ELECTRON_RUN_AS_NODE: '1' }), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' })
+
+/** Title as a safe Windows file name: accents kept; if the system refuses them, plain letters (é → e). */
+const safeName = (t) => t.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120).replace(/[. ]+$/, '')
+const asciiName = (t) => safeName(t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, ''))
+function uniquePath(dir, base, ext) {
+  let n = 1, f = path.join(dir, `${base}${ext}`)
+  while (fs.existsSync(f)) f = path.join(dir, `${base} (${++n})${ext}`)
+  return f
+}
+function prettyRename(file, titleFile) {
+  try {
+    const title = fs.existsSync(titleFile) ? fs.readFileSync(titleFile, 'utf8').split(/\r?\n/)[0].trim() : ''
+    fs.rmSync(titleFile, { force: true })
+    if (!title) return file
+    const dir = path.dirname(file), ext = path.extname(file)
+    for (const base of [safeName(title), asciiName(title)]) {
+      if (!base) continue
+      const dest = uniquePath(dir, base, ext)
+      try { fs.renameSync(file, dest); return dest } catch { /* try the ASCII variant */ }
+    }
+  } catch { /* keep the id-based name */ }
+  return file
+}
 
 function run(bin, args) {
   return new Promise((resolve) => {
@@ -131,9 +154,10 @@ export function registerYtDlp(getWindow) {
       ? ['-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0']
       : ['-f', `bv*${cap}[vcodec^=avc1]+ba[ext=m4a]/bv*${cap}+ba/b${cap}/b`, '--merge-output-format', 'mp4']
     const dlEnv = await runtimeEnv()
+    const titleFile = path.join(app.getPath('temp'), `edavio-${String(id).replace(/[^\w-]/g, '')}.title`)
     const args = ['--newline', '--no-playlist', '--no-warnings', '--windows-filenames', '--no-mtime', '--file-access-retries', '30', '--retries', '10', ...(await runtimeArgs()), ...(ffmpegPath ? ['--ffmpeg-location', ffmpegPath] : []),
       '--progress-template', 'download:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
-      ...fmtArgs, '-P', target, '-o', '%(title).120B.%(ext)s', '--print', 'after_move:filepath', '--', parsed.toString()]
+      ...fmtArgs, '-P', target, '--print-to-file', 'pre_process:%(title)s', titleFile, '-o', '%(id)s.%(ext)s', '--print', 'after_move:filepath', '--', parsed.toString()]
     const send = (data) => getWindow()?.webContents.send('ytdlp:progress', { id, ...data })
     return await new Promise((resolve) => {
       const p = spawn(found.bin, args, { windowsHide: true, env: dlEnv })
@@ -149,7 +173,7 @@ export function registerYtDlp(getWindow) {
       })
       p.stderr.on('data', (d) => { err += d; const l = String(d).trim().split(/\r?\n/).pop(); if (l) send({ log: l.slice(0, 160) }) })
       p.on('error', () => finish({ ok: false, error: 'spawn' }))
-      p.on('close', (code, sig) => finish(code === 0 && file ? { ok: true, file } : { ok: false, error: sig ? 'cancelled' : err.split('\n').filter(Boolean).pop() ?? 'failed' }))
+      p.on('close', (code, sig) => finish(code === 0 && file ? { ok: true, file: prettyRename(path.normalize(file), titleFile) } : { ok: false, error: sig ? 'cancelled' : err.split('\n').filter(Boolean).pop() ?? 'failed' }))
     })
   })
 }

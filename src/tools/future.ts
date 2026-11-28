@@ -218,12 +218,12 @@ export const mediaConverter: ToolModule = {
 
 export const videoDownloader: ToolModule = {
   id: 'video-downloader',
-  section: 'convert',
+  section: 'download',
   category: 'conversion',
   nameKey: 'tools.videoDownloader.name',
   descriptionKey: 'tools.videoDownloader.description',
   icon: DownloadIcon,
-  route: '/convert/download',
+  route: '/download',
   features: [],
   acceptedMimeTypes: [],
   status: 'available',

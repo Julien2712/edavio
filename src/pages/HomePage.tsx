@@ -166,12 +166,23 @@ const SECTIONS: HomeSection[] = [
       },
     ],
   },
+  {
+    id: 'download',
+    titleKey: 'sections.download',
+    subtitleKey: 'home.sections.downloadHint',
+    accentColor: 'from-rose-500 to-pink-600',
+    headerBg: 'bg-rose-50 dark:bg-rose-950/60',
+    headerText: 'text-rose-600 dark:text-rose-400',
+    route: '/download',
+    tools: [],
+  },
 ]
 
 const SECTION_ICON_BG: Record<string, string> = {
   read: 'bg-sky-100 text-sky-600 dark:bg-sky-900/60 dark:text-sky-400',
   compress: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-400',
   convert: 'bg-orange-100 text-orange-600 dark:bg-orange-900/60 dark:text-orange-400',
+  download: 'bg-rose-100 text-rose-600 dark:bg-rose-900/60 dark:text-rose-400',
 }
 for (const sec of SECTIONS) {
   if (!SECTION_ICON_BG[sec.id]) continue
