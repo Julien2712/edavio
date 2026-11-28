@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { ArrowLeft, Upload } from 'lucide-react'
+import { Upload } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { ToolRegistry } from '@/core/tools/registry'
 import { cn } from '@/lib/utils'
+import { Page, PageHeader } from '@/components/layout/PageShell'
 
 /** Shared frame of the tools whose interface exists but whose features come later. */
 export function PlannedTool({
@@ -27,45 +28,35 @@ export function PlannedTool({
   if (!tool) return null
   const siblings = ToolRegistry.list().filter((x) => x.section === tool.section && x.component)
 
+  const hint = (t as unknown as (k: string) => string)(`home.sections.${tool.section}Hint`)
+
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
-      <Link
-        to="/"
-        className="mb-6 inline-flex items-center gap-1.5 text-xs text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)]"
-      >
-        <ArrowLeft className="size-3.5" />
-        {t('planned.back')}
-      </Link>
+    <Page>
+      <PageHeader title={t(`sections.${tool.section}`)} subtitle={hint} />
 
       {siblings.length > 1 && (
-        <nav className="mb-8 grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label={t(`sections.${tool.section}`)}>
+        <nav className="mb-8 flex gap-1 overflow-x-auto border-b border-[var(--color-border)]" aria-label={t(`sections.${tool.section}`)}>
           {siblings.map((x) => (
             <Link key={x.id} to={x.route} aria-current={x.id === tool.id ? 'page' : undefined}
-              className={cn('flex items-center gap-2.5 rounded-xl border px-3.5 py-3 text-sm transition-all', x.id === tool.id ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)] shadow-sm ring-1 ring-[var(--color-accent)]' : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)]')}>
+              className={cn('-mb-px inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm transition-colors', x.id === tool.id ? 'border-[var(--color-accent)] font-medium text-[var(--color-text-primary)]' : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]')}>
               <x.icon className="size-4 shrink-0" aria-hidden />
-              <span className="truncate">{t(x.nameKey)}</span>
+              {t(x.nameKey)}
             </Link>
           ))}
         </nav>
       )}
 
-      <div className="flex items-start gap-4">
-        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent-light)] text-[var(--color-accent)]">
-          <tool.icon className="size-5" aria-hidden />
+      <div className="max-w-3xl">
+      <div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-xl font-semibold tracking-tight text-[var(--color-text-primary)]">{t(tool.nameKey)}</h2>
+          {!live && (
+            <span className="rounded-full bg-[var(--color-surface-sunken)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]">
+              {t('planned.badge')}
+            </span>
+          )}
         </div>
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-[var(--color-text-primary)]">
-              {t(tool.nameKey)}
-            </h1>
-            {!live && (
-              <span className="rounded-full bg-[var(--color-surface-sunken)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]">
-                {t('planned.badge')}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{t(tool.descriptionKey)}</p>
-        </div>
+        <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{t(tool.descriptionKey)}</p>
       </div>
 
       {!hideDrop && (
@@ -111,7 +102,8 @@ export function PlannedTool({
         </p>
       </div>
       )}
-    </div>
+      </div>
+    </Page>
   )
 }
 

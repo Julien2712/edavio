@@ -7,18 +7,15 @@ import {
   FilePlus2,
   FileOutput,
   FolderOpen,
-  Sparkles,
   FileSpreadsheet,
   FileText,
   FileType2,
   Images,
-  Lock,
   Minimize2,
   Presentation,
-  WifiOff,
-  Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ICON_TILE } from '@/components/layout/PageShell'
 
 // ── Static section definitions ─────────────────────────────────────────────────
 
@@ -193,95 +190,45 @@ for (const sec of SECTIONS) {
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
-function HeroBadge({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
-      <Icon className="size-3.5 shrink-0 text-[var(--color-text-tertiary)]" aria-hidden />
-      {label}
-    </span>
-  )
-}
-
 function SectionCard({ section }: { section: HomeSection }) {
   const { t } = useTranslation()
-
   return (
-    <div className="overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm">
-      {/* Section header */}
-      <div className={cn('px-5 py-4', section.headerBg)}>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className={cn('text-base font-semibold', section.headerText)}>
-              {t(section.titleKey)}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-              {t(section.subtitleKey)}
-            </p>
-          </div>
-          <Link
-            to={section.route}
-            className={cn(
-              'shrink-0 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-              'bg-white/70 hover:bg-white dark:bg-black/30 dark:hover:bg-black/50',
-              section.headerText,
-            )}
-          >
-            {t('home.seeAll')}
-            <ArrowRight className="size-3" />
-          </Link>
+    <section>
+      <div className="mb-2 flex items-baseline justify-between gap-3 border-b border-[var(--color-border)] pb-2">
+        <div>
+          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">{t(section.titleKey)}</h2>
+          <p className="mt-0.5 text-xs text-[var(--color-text-tertiary)]">{t(section.subtitleKey)}</p>
         </div>
+        <Link to={section.route} className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]">
+          {t('home.seeAll')}
+          <ArrowRight className="size-3" aria-hidden />
+        </Link>
       </div>
-
-      {/* Tool list */}
-      <ul className="divide-y divide-[var(--color-border-subtle)]">
+      <ul>
         {section.tools.map((tool) => {
           const Icon = tool.icon
-          const content = (
-            <li className={cn(
-              'flex items-center gap-4 px-5 py-3.5 transition-colors',
-              tool.available
-                ? 'hover:bg-[var(--color-surface-raised)] cursor-pointer'
-                : 'opacity-60 cursor-default',
-            )}>
-              <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', tool.iconBg)}>
-                <Icon className="size-4" aria-hidden />
-              </div>
+          const row = (
+            <div className={cn('flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors', tool.available ? 'hover:bg-[var(--color-surface-raised)]' : 'opacity-55')}>
+              <div className={cn(ICON_TILE, 'size-9')}><Icon className="size-4" aria-hidden /></div>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-[var(--color-text-primary)] truncate">
-                  {t(tool.nameKey)}
-                </p>
-                <p className="mt-0.5 text-xs text-[var(--color-text-secondary)] truncate">
-                  {t(tool.descriptionKey)}
-                </p>
+                <p className="truncate text-sm font-medium text-[var(--color-text-primary)]">{t(tool.nameKey)}</p>
+                <p className="truncate text-xs text-[var(--color-text-secondary)]">{t(tool.descriptionKey)}</p>
               </div>
-              {tool.available ? (
-                <ArrowRight className="size-4 shrink-0 text-[var(--color-text-tertiary)]" />
-              ) : (
-                <span className="shrink-0 rounded-full bg-[var(--color-surface-sunken)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-disabled)]">
-                  {t('home.comingSoon')}
-                </span>
-              )}
-            </li>
+              {!tool.available && <span className="shrink-0 text-[11px] text-[var(--color-text-tertiary)]">{t('home.comingSoon')}</span>}
+            </div>
           )
-
-          return tool.available ? (
-            <Link key={tool.nameKey} to={tool.route} className="block">
-              {content}
-            </Link>
-          ) : (
-            <div key={tool.nameKey}>{content}</div>
-          )
+          return <li key={tool.nameKey}>{tool.available ? <Link to={tool.route} className="block">{row}</Link> : row}</li>
         })}
       </ul>
-    </div>
+    </section>
   )
 }
 
 const QUICK = [
-  { key: 'pdf', icon: FileText, route: '/pdf/edit', color: 'from-indigo-500 to-violet-600', label: 'PDF' },
-  { key: 'docs', icon: FileType2, route: '/documents/edit', color: 'from-sky-500 to-blue-600', label: 'Document' },
-  { key: 'excel', icon: FileSpreadsheet, route: '/spreadsheets/edit', color: 'from-emerald-500 to-teal-600', label: 'Tableur' },
-  { key: 'ppt', icon: Presentation, route: '/presentations/edit', color: 'from-orange-500 to-rose-500', label: 'Présentation' },
+  { key: 'pdf', icon: FileText, route: '/pdf/edit' },
+  { key: 'docs', icon: FileType2, route: '/documents/edit' },
+  { key: 'excel', icon: FileSpreadsheet, route: '/spreadsheets/edit' },
+  { key: 'ppt', icon: Presentation, route: '/presentations/edit' },
 ] as const
 
 // ── Page ───────────────────────────────────────────────────────────────────────
@@ -291,53 +238,37 @@ export default function HomePage() {
   const navigate = useNavigate()
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-24 sm:px-6">
-
-      {/* ── Hero ── */}
-      <section className="relative pt-16 pb-10 sm:pt-24">
-        <div className="pointer-events-none absolute inset-x-0 -top-10 -z-10 h-72 bg-[radial-gradient(ellipse_at_top,var(--color-accent-light),transparent_65%)] opacity-80" />
-        <div className="max-w-3xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1 text-xs font-medium text-[var(--color-text-secondary)] shadow-sm">
-            <Sparkles className="size-3.5 text-[var(--color-accent)]" aria-hidden />
-            {t('home.badge')}
-          </span>
-          <h1 className="mt-5 text-4xl font-semibold tracking-tight text-[var(--color-text-primary)] sm:text-5xl">
-            {t('home.title')}
-          </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-[var(--color-text-secondary)]">
-            {t('home.subtitle')}
-          </p>
-          <div className="mt-7 flex flex-wrap items-center gap-3">
-            <Link to="/create" className="inline-flex items-center gap-2 rounded-xl bg-[var(--color-accent)] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90">
-              <FilePlus2 className="size-4" aria-hidden />
-              {t('home.newDocument')}
-            </Link>
-            <Link to="/edit" className="inline-flex items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-5 py-2.5 text-sm font-semibold text-[var(--color-text-primary)] transition hover:bg-[var(--color-surface-raised)]">
-              <FolderOpen className="size-4" aria-hidden />
-              {t('home.openFile')}
-            </Link>
-          </div>
-          <div className="mt-6 flex flex-wrap gap-2">
-            <HeroBadge icon={WifiOff} label={t('home.heroFeature1')} />
-            <HeroBadge icon={Lock}    label={t('home.heroFeature2')} />
-            <HeroBadge icon={Zap}     label={t('home.heroFeature3')} />
-          </div>
+    <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-6">
+      <section className="pt-14 pb-10">
+        <h1 className="max-w-2xl text-4xl font-semibold tracking-tight text-[var(--color-text-primary)]">{t('home.title')}</h1>
+        <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--color-text-secondary)]">{t('home.subtitle')}</p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <Link to="/create" className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]">
+            <FilePlus2 className="size-4" aria-hidden />
+            {t('home.newDocument')}
+          </Link>
+          <Link to="/edit" className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-raised)]">
+            <FolderOpen className="size-4" aria-hidden />
+            {t('home.openFile')}
+          </Link>
         </div>
+        <p className="mt-5 text-xs text-[var(--color-text-tertiary)]">
+          {t('home.heroFeature1')} · {t('home.heroFeature2')} · {t('home.heroFeature3')}
+        </p>
       </section>
 
-      {/* ── Quick start ── */}
-      <section className="pb-10">
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--color-text-tertiary)]">{t('home.quickStart')}</h2>
+      <section className="pb-12">
+        <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-[var(--color-text-tertiary)]">{t('home.quickStart')}</h2>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {QUICK.map((q) => {
             const Icon = q.icon
             return (
               <button key={q.key} type="button" onClick={() => navigate(q.route, { state: { newBlank: true } })}
-                className="group flex flex-col items-start gap-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[var(--color-accent)] hover:shadow-md">
-                <span className={cn('flex size-11 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm', q.color)}><Icon className="size-5" aria-hidden /></span>
+                className="flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 text-left transition-colors hover:border-[var(--color-text-tertiary)]">
+                <span className={ICON_TILE}><Icon className="size-5" aria-hidden /></span>
                 <span>
-                  <span className="block text-sm font-semibold text-[var(--color-text-primary)]">{t(`home.quick.${q.key}`)}</span>
-                  <span className="mt-0.5 block text-xs text-[var(--color-text-secondary)]">{t('home.quickBlank')}</span>
+                  <span className="block text-sm font-medium text-[var(--color-text-primary)]">{t(`home.quick.${q.key}`)}</span>
+                  <span className="block text-xs text-[var(--color-text-tertiary)]">{t('home.quickBlank')}</span>
                 </span>
               </button>
             )
@@ -345,18 +276,13 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── Sections grid ── */}
-      <section>
-        <div className="grid gap-5 md:grid-cols-2">
-          {SECTIONS.map((section) => (
-            <SectionCard key={section.id} section={section} />
-          ))}
-        </div>
-      </section>
+      <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+        {SECTIONS.filter((s) => s.tools.length > 0).map((section) => (
+          <SectionCard key={section.id} section={section} />
+        ))}
+      </div>
 
-      <p className="mt-10 text-center text-xs text-[var(--color-text-disabled)]">
-        {t('home.privacyNote')}
-      </p>
+      <p className="mt-14 text-xs text-[var(--color-text-tertiary)]">{t('home.privacyNote')}</p>
     </div>
   )
 }

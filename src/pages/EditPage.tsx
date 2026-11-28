@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { ACCEPTED_DOCUMENT_EXTENSIONS } from '@/tools/document/docFormats'
 import { cn } from '@/lib/utils'
+import { ICON_TILE, Page, PageHeader } from '@/components/layout/PageShell'
 
 // ── Tool definitions ───────────────────────────────────────────────────────────
 
@@ -19,9 +20,6 @@ interface EditTool {
   nameKey: string
   descriptionKey: string
   extensionLabel: string
-  color: string
-  iconBg: string
-  borderHover: string
   icon: React.ElementType
   route: string
   accept: string
@@ -35,9 +33,6 @@ const EDIT_TOOLS: EditTool[] = [
     nameKey: 'tools.pdfEditor.name',
     descriptionKey: 'tools.pdfEditor.description',
     extensionLabel: 'PDF',
-    color: 'from-indigo-500 to-violet-600',
-    iconBg: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/60 dark:text-indigo-400',
-    borderHover: 'hover:border-[var(--color-text-tertiary)]',
     icon: FileText,
     route: '/pdf/edit',
     accept: 'application/pdf,.pdf',
@@ -49,9 +44,6 @@ const EDIT_TOOLS: EditTool[] = [
     nameKey: 'tools.documentEditor.name',
     descriptionKey: 'tools.documentEditor.description',
     extensionLabel: 'DOCX · TXT · MD · HTML',
-    color: 'from-sky-500 to-blue-600',
-    iconBg: 'bg-sky-100 text-sky-600 dark:bg-sky-900/60 dark:text-sky-400',
-    borderHover: 'hover:border-[var(--color-text-tertiary)]',
     icon: FileType2,
     route: '/documents/edit',
     accept: ACCEPTED_DOCUMENT_EXTENSIONS,
@@ -63,9 +55,6 @@ const EDIT_TOOLS: EditTool[] = [
     nameKey: 'tools.spreadsheetEditor.name',
     descriptionKey: 'tools.spreadsheetEditor.description',
     extensionLabel: 'XLSX · XLS · CSV',
-    color: 'from-emerald-500 to-teal-600',
-    iconBg: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-400',
-    borderHover: 'hover:border-[var(--color-text-tertiary)]',
     icon: FileSpreadsheet,
     route: '/spreadsheets/edit',
     accept: '.xlsx,.xls,.csv,.ods',
@@ -77,9 +66,6 @@ const EDIT_TOOLS: EditTool[] = [
     nameKey: 'tools.presentationEditor.name',
     descriptionKey: 'tools.presentationEditor.description',
     extensionLabel: 'PPTX',
-    color: 'from-orange-500 to-red-500',
-    iconBg: 'bg-orange-100 text-orange-600 dark:bg-orange-900/60 dark:text-orange-400',
-    borderHover: 'hover:border-[var(--color-text-tertiary)]',
     icon: Presentation,
     route: '/presentations/edit',
     accept: '.pptx',
@@ -129,83 +115,40 @@ function EditToolCard({ tool }: { tool: EditTool }) {
       onClick={handleOpen}
       onKeyDown={handleKeyDown}
       className={cn(
-        'group relative flex flex-col rounded-2xl border p-6 transition-all duration-200 select-none',
-        tool.available
-          ? cn('cursor-pointer border-[var(--color-border)] bg-[var(--color-surface)]', tool.borderHover, 'hover:shadow-[var(--shadow-lg)]')
-          : 'cursor-default border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] opacity-65',
+        'group relative flex flex-col rounded-xl border p-5 transition-colors select-none',
+        tool.available ? 'cursor-pointer border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-text-tertiary)]' : 'cursor-default border-[var(--color-border-subtle)] bg-[var(--color-surface-raised)] opacity-65',
       )}
     >
-      {/* Top row */}
-      <div className="mb-5 flex items-start justify-between gap-3">
-        <div
-          className={cn(
-            'flex size-12 items-center justify-center rounded-xl transition-transform duration-200',
-            tool.iconBg,
-            tool.available && 'group-hover:scale-110',
-          )}
-        >
-          <Icon className="size-6" aria-hidden />
-        </div>
-        <span className="rounded-md bg-[var(--color-surface-sunken)] px-2 py-1 font-mono text-[11px] font-medium text-[var(--color-text-tertiary)]">
-          {tool.extensionLabel}
-        </span>
+      <div className="mb-4 flex items-start justify-between gap-3">
+        <div className={ICON_TILE}><Icon className="size-5" aria-hidden /></div>
+        <span className="font-mono text-[11px] text-[var(--color-text-tertiary)]">{tool.extensionLabel}</span>
       </div>
-
-      {/* Title + description */}
       <h2 className="text-base font-semibold text-[var(--color-text-primary)]">{t(tool.nameKey)}</h2>
-      <p className="mt-1 flex-1 text-sm leading-relaxed text-[var(--color-text-secondary)]">
-        {t(tool.descriptionKey)}
-      </p>
-
-      {/* Feature pills */}
-      <ul className="mt-4 flex flex-wrap gap-1.5">
-        {tool.features.map((fk) => (
-          <li
-            key={fk}
-            className="rounded-md bg-[var(--color-surface-sunken)] px-2 py-0.5 text-[11px] text-[var(--color-text-secondary)]"
-          >
-            {t(fk)}
-          </li>
-        ))}
-      </ul>
-
-      {/* CTA */}
-      <div className="mt-5 flex flex-wrap items-center gap-2">
+      <p className="mt-1 flex-1 text-sm leading-relaxed text-[var(--color-text-secondary)]">{t(tool.descriptionKey)}</p>
+      <p className="mt-3 text-xs text-[var(--color-text-tertiary)]">{tool.features.map((fk) => t(fk)).join(' · ')}</p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         {tool.available ? (
           <>
-            <span className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white transition-colors group-hover:bg-[var(--color-accent-hover)]">
-              <Upload className="size-3.5" aria-hidden />
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-accent)]">
+              <Upload className="size-4" aria-hidden />
               {t('home.openFile')}
+              <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
             </span>
             {tool.id === 'docs' && (
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  navigate(tool.route, { state: { newBlank: true } })
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-raised)] px-3 py-2 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"
+                onClick={(e) => { e.stopPropagation(); navigate(tool.route, { state: { newBlank: true } }) }}
+                className="text-sm text-[var(--color-text-secondary)] underline-offset-4 hover:text-[var(--color-text-primary)] hover:underline"
               >
                 {t('tools.documentEditor.newBlank')}
               </button>
             )}
           </>
         ) : (
-          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-text-tertiary)]">
-            {t('home.comingSoon')}
-            <ArrowRight className="size-3.5" />
-          </span>
+          <span className="text-sm text-[var(--color-text-tertiary)]">{t('home.comingSoon')}</span>
         )}
       </div>
-
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept={tool.accept}
-        className="sr-only"
-        tabIndex={-1}
-        onChange={handleFileChosen}
-      />
+      <input ref={fileInputRef} type="file" accept={tool.accept} className="sr-only" tabIndex={-1} onChange={handleFileChosen} />
     </article>
   )
 }
@@ -214,25 +157,14 @@ function EditToolCard({ tool }: { tool: EditTool }) {
 
 export default function EditPage() {
   const { t } = useTranslation()
-
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-6">
-      <section className="pt-14 pb-10">
-        <h1 className="text-3xl font-semibold tracking-tight text-[var(--color-text-primary)]">
-          {t('sections.edit')}
-        </h1>
-        <p className="mt-3 text-base text-[var(--color-text-secondary)]">
-          {t('home.sections.editHint')}
-        </p>
-      </section>
-
-      <section>
-        <div className="grid gap-4 sm:grid-cols-2">
-          {EDIT_TOOLS.map((tool) => (
-            <EditToolCard key={tool.id} tool={tool} />
-          ))}
-        </div>
-      </section>
-    </div>
+    <Page>
+      <PageHeader title={t('sections.edit')} subtitle={t('home.sections.editHint')} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        {EDIT_TOOLS.map((tool) => (
+          <EditToolCard key={tool.id} tool={tool} />
+        ))}
+      </div>
+    </Page>
   )
 }

@@ -16,7 +16,7 @@ function Slider({ label, value, min, max, step = 1, onChange, suffix = '' }: { l
     <label className="flex items-center gap-3 text-sm text-[var(--color-text-secondary)]">
       <span className="w-36 shrink-0">{label}</span>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)} className="flex-1 accent-[var(--color-accent)]" />
-      <span className="w-14 text-right tabular-nums">{value}{suffix}</span>
+      <span className="w-14 text-right tabular-nums">{value === 0 && suffix.includes('∞') ? '∞' : `${value}${suffix}`}</span>
     </label>
   )
 }
