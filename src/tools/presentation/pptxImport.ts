@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { parseChart, renderChart } from './pptxChart'
 import {
   DEFAULT_FONT, DEFAULT_H, DEFAULT_W, newShape, uid,
   type Align, type Deck, type GeomKind, type Para, type Run, type Slide, type SlideEl, type TableEl, type VAlign,
@@ -444,6 +445,41 @@ async function pushBlip(blipFill: X | null, xf: Xf, pc: PartCtx, out: SlideEl[])
   out.push({ id: uid(), kind: 'image', src, x: xf.x, y: xf.y, w: xf.w, h: xf.h, rot: xf.rot, flipH: xf.flipH, flipV: xf.flipV, locked: pc.locked })
 }
 
+const smartCount = new WeakMap<object, number>()
+let importFailures = 0
+
+/** Table, chart (drawn to an image) or SmartArt (its pre-rendered drawing part) */
+async function parseFrame(frame: X, pc: PartCtx, g: GroupT | null, out: SlideEl[], order: { n: number }) {
+  const data = path(frame, 'graphic', 'graphicData')
+  const uri = attr(data, 'uri') ?? ''
+  const xf = xfOf(kid(frame, 'xfrm'), g)
+  try {
+    if (uri.endsWith('/chart') && xf) {
+      const ch = kid(data, 'chart')
+      const rid = attr(ch, 'r:id') ?? ch?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')
+      const target = rid ? pc.rels[rid]?.target : null
+      const xml = target ? pc.ctx.zip.file(target) : null
+      const parsed = xml ? parseChart(parseXml(await xml.async('string'))) : null
+      if (!parsed) { importFailures++; return }
+      out.push({ id: uid(), kind: 'image', src: renderChart(parsed, xf.w, xf.h), x: xf.x, y: xf.y, w: xf.w, h: xf.h, rot: xf.rot, flipH: false, flipV: false, locked: pc.locked })
+      return
+    }
+    if (uri.endsWith('/diagram') && xf) {
+      const drawings = Object.values(pc.rels).filter((r) => r.type === 'diagramDrawing')
+      const n = smartCount.get(pc) ?? 0
+      smartCount.set(pc, n + 1)
+      const file = drawings[n] ? pc.ctx.zip.file(drawings[n]!.target) : null
+      if (!file) { importFailures++; return }
+      const doc = parseXml(await file.async('string'))
+      const tree = [...doc.getElementsByTagName('*')].find((e) => e.localName === 'spTree') ?? null
+      // shapes are positioned relative to the frame's top-left corner
+      await walkTree(tree, pc, { ox: xf.x, oy: xf.y, sx: 1, sy: 1 }, out, order)
+      return
+    }
+  } catch { importFailures++; return }
+  parseTable(frame, pc, g, out)
+}
+
 function parseTable(frame: X, pc: PartCtx, g: GroupT | null, out: SlideEl[]) {
   const tbl = path(frame, 'graphic', 'graphicData', 'tbl')
   const xf = xfOf(kid(frame, 'xfrm'), g)
@@ -496,7 +532,7 @@ async function walkTree(tree: X | null, pc: PartCtx, g: GroupT | null, out: Slid
       case 'AlternateContent': await walkTree(kid(c, 'Choice') ?? kid(c, 'Fallback'), pc, g, out, order); break
       case 'pic': await parsePic(c, pc, g, out); break
       case 'cxnSp': parseCxn(c, pc, g, out); break
-      case 'graphicFrame': parseTable(c, pc, g, out); break
+      case 'graphicFrame': await parseFrame(c, pc, g, out, order); break
       case 'grpSp': {
         const gx = kid(path(c, 'grpSpPr'), 'xfrm')
         const off = kid(gx, 'off'), ext = kid(gx, 'ext'), cho = kid(gx, 'chOff'), che = kid(gx, 'chExt')
@@ -547,6 +583,7 @@ export async function importPptx(file: File | ArrayBuffer): Promise<ImportResult
   const slides: Slide[] = []
   const ids = kids(kid(pres, 'sldIdLst'), 'sldId')
   let sawUnsupported = false
+  importFailures = 0
 
   for (const sid of ids) {
     const rid = sid.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?? attr(sid, 'r:id')
@@ -593,7 +630,6 @@ export async function importPptx(file: File | ArrayBuffer): Promise<ImportResult
       (await backgroundOf(path(lx, 'cSld', 'bg'), layoutPc)) ??
       (await backgroundOf(path(mx, 'cSld', 'bg'), masterPc)) ?? { color: '#' + ctx.scheme[map.bg1 ?? 'lt1']! }
 
-    if (sx.getElementsByTagName('mc:AlternateContent').length || [...sx.getElementsByTagName('*')].some((n) => n.localName === 'chart' || n.localName === 'relIds')) sawUnsupported = true
     // speaker notes: text of the body placeholder of the notes slide
     let notes: string | undefined
     const nRel = Object.values(sRels).find((r) => r.type === 'notesSlide')
@@ -606,7 +642,7 @@ export async function importPptx(file: File | ArrayBuffer): Promise<ImportResult
     slides.push({ id: uid(), bg: bg.color ?? '#ffffff', bgImage: bg.image, elements: els, ...(notes ? { notes } : {}) })
   }
 
-  if (sawUnsupported) warnings.push('unsupported')
+  if (sawUnsupported || importFailures) warnings.push('unsupported')
   const title = (file instanceof File ? file.name : 'Presentation').replace(/\.pptx?$/i, '')
   return { deck: { title, w, h, slides: slides.length ? slides : [{ id: uid(), bg: '#ffffff', elements: [] }] }, warnings }
 }
