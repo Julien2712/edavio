@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { FileSpreadsheet, FileText, FileType2, Lock, Presentation, Search, Trash2, Upload, X } from 'lucide-react'
+import { ArrowRight, FileSpreadsheet, FileText, FileType2, Lock, Presentation, Search, Trash2, Upload, X } from 'lucide-react'
 import { ToolRegistry } from '@/tools'
 import { ROUTES } from '@/components/layout/DropOpen'
 import { cn } from '@/lib/utils'
@@ -77,6 +77,8 @@ export default function HomePage() {
     return !s || `${tx(tool.nameKey)} ${tx(tool.descriptionKey)}`.toLowerCase().includes(s)
   })
 
+  const groups = SECTION_ORDER.map((sec) => [sec, shown.filter((x) => x.section === sec)] as const).filter(([, l]) => l.length > 0)
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
       {/* Hero: one line of text, then the two things people do first */}
@@ -149,38 +151,58 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* All tools */}
+      {/* All tools: tabs by category, grouped with a heading when "All" is selected */}
       <section>
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <h2 className="mr-2 text-sm font-semibold text-[var(--color-text-primary)]">{tx('home.allTools')}</h2>
-          {['all', ...SECTION_ORDER].map((s) => (
-            <button key={s} type="button" aria-pressed={filter === s} onClick={() => setFilter(s)}
-              className={cn('h-8 rounded-full border px-3 text-xs font-medium transition-colors', filter === s ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white' : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-raised)]')}>
-              {s === 'all' ? tx('home.filterAll') : tx(`sections.${s}`)}
-            </button>
-          ))}
-          <div className="relative ml-auto w-full sm:w-56">
+        <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-[var(--color-border)]">
+          <div role="tablist" aria-label={tx('home.allTools')} className="-mb-px flex flex-1 gap-1 overflow-x-auto">
+            {['all', ...SECTION_ORDER].map((s) => {
+              const n = s === 'all' ? tools.length : tools.filter((x) => x.section === s).length
+              if (!n) return null
+              return (
+                <button key={s} role="tab" aria-selected={filter === s} type="button" onClick={() => setFilter(s)}
+                  className={cn('flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors', filter === s ? 'border-[var(--color-accent)] text-[var(--color-text-primary)]' : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]')}>
+                  {s === 'all' ? tx('home.allTools') : tx(`sections.${s}`)}
+                  <span className="rounded-full bg-[var(--color-surface-raised)] px-1.5 text-[11px] text-[var(--color-text-tertiary)]">{n}</span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="relative mb-2 w-full sm:mb-0 sm:w-56">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--color-text-tertiary)]" aria-hidden />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('home.filterTools')} aria-label={tx('home.filterTools')}
               className="h-8 w-full rounded-lg border border-[var(--color-border)] bg-transparent pl-8 pr-7 text-xs outline-none focus:border-[var(--color-accent)]" />
             {q && <button type="button" aria-label={tx('shortcuts.close')} onClick={() => setQ('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--color-text-tertiary)]"><X className="size-3.5" /></button>}
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((tool) => {
-            const Icon = tool.icon
-            return (
-              <Link key={tool.id} to={tool.route}
-                className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all hover:-translate-y-0.5 hover:border-[var(--color-text-tertiary)] hover:shadow-sm">
-                <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', TONE[tool.section])}><Icon className="size-[18px]" aria-hidden /></span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-[var(--color-text-primary)]">{tx(tool.nameKey)}</span>
-                  <span className="mt-0.5 line-clamp-2 text-xs leading-snug text-[var(--color-text-secondary)]">{tx(tool.descriptionKey)}</span>
-                </span>
-              </Link>
-            )
-          })}
-          {shown.length === 0 && <p className="text-sm text-[var(--color-text-tertiary)]">{tx('home.noResult')}</p>}
+
+        <div className="space-y-9">
+          {groups.map(([sec, list]) => (
+            <div key={sec}>
+              {filter === 'all' && !q.trim() && (
+                <div className="mb-3 flex items-baseline gap-3">
+                  <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">{tx(`sections.${sec}`)}</h3>
+                  <p className="truncate text-xs text-[var(--color-text-tertiary)]">{tx(`home.sections.${sec}Hint`)}</p>
+                  <Link to={list[0]!.route} className="ml-auto hidden shrink-0 items-center gap-1 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] sm:inline-flex">{tx('home.seeAll')}<ArrowRight className="size-3" aria-hidden /></Link>
+                </div>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {list.map((tool) => {
+                  const Icon = tool.icon
+                  return (
+                    <Link key={tool.id} to={tool.route}
+                      className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all hover:-translate-y-0.5 hover:border-[var(--color-text-tertiary)] hover:shadow-sm">
+                      <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', TONE[tool.section])}><Icon className="size-[18px]" aria-hidden /></span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-semibold text-[var(--color-text-primary)]">{tx(tool.nameKey)}</span>
+                        <span className="mt-0.5 line-clamp-2 text-xs leading-snug text-[var(--color-text-secondary)]">{tx(tool.descriptionKey)}</span>
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          ))}
+          {groups.length === 0 && <p className="text-sm text-[var(--color-text-tertiary)]">{tx('home.noResult')}</p>}
         </div>
       </section>
     </div>
