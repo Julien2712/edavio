@@ -5,7 +5,7 @@ import type { V } from './formula'
 
 const COLORS = ['#2563eb', '#f97316', '#16a34a', '#a855f7', '#ef4444', '#0891b2', '#ca8a04', '#64748b']
 
-export interface ChartData { labels: string[]; series: { name: string; values: number[] }[] }
+export interface ChartData { labels: string[]; series: { name: string; values: number[]; col?: number }[]; /** first data row (0-indexed) and whether a header row was detected */ start?: number; header?: boolean }
 
 export function buildChartData(def: ChartDef, valueAt: (r: number, c: number) => V): ChartData {
   const { r1, c1, r2, c2 } = def.range
@@ -19,9 +19,9 @@ export function buildChartData(def: ChartDef, valueAt: (r: number, c: number) =>
     let any = firstRowText && valueAt(r1, c) !== null && valueAt(r1, c) !== ''
     for (let r = start; r <= r2; r++) { const v = valueAt(r, c); if (v !== null && v !== '') any = true; values.push(typeof v === 'number' ? v : 0) }
     if (!any) continue
-    series.push({ name: firstRowText ? String(valueAt(r1, c) ?? '') : `S${c - c1}`, values })
+    series.push({ name: firstRowText ? String(valueAt(r1, c) ?? '') : `S${c - c1}`, values, col: c })
   }
-  return { labels, series }
+  return { labels, series, start, header: firstRowText }
 }
 
 export function ChartView({ def, data, zoom, selected, onSelect, onChange, onDelete }: {

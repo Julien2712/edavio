@@ -3,6 +3,9 @@ import * as XLSX from 'xlsx'
 import { Calc, FErr, canonicalizeFormula, rewriteRefs, type V } from './formula'
 import { DEFAULT_COL_W, DEFAULT_ROW_H, colName, key, newSheet, type Border, type BorderStyle, type Cell, type CellStyle, type CondRule, type Range, type Sheet, type Workbook } from './model'
 import { dateToSerial } from './format'
+import JSZip from 'jszip'
+import { buildChartData } from './Charts'
+import { buildChartXml, injectCharts, type ChartPart } from './xlsxCharts'
 
 const THEME = ['FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47', '0563C1', '954F72']
 
@@ -216,11 +219,22 @@ export async function exportXlsx(wb: Workbook): Promise<Blob> {
       const ops: Partial<Record<CondRule['type'], ExcelJS.CellIsRuleType['operator'] | string>> = { gt: 'greaterThan', lt: 'lessThan', eq: 'equal', neq: 'notEqual' as ExcelJS.CellIsRuleType['operator'], between: 'between' }
       const op = ops[rule.type]
       if (op) ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'cellIs', operator: op as ExcelJS.CellIsRuleType['operator'], formulae: rule.type === 'between' ? [rule.a ?? '0', rule.b ?? '0'] : [rule.a ?? '0'], style, priority: 1 } as ExcelJS.CellIsRuleType] })
+      else if (rule.type === 'blank') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'containsBlanks', style, priority: 1 } as unknown as ExcelJS.ConditionalFormattingRule] })
+      else if (rule.type === 'dup') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'expression', formulae: [`COUNTIF($${colName(rule.range.c1)}$${rule.range.r1 + 1}:$${colName(rule.range.c2)}$${rule.range.r2 + 1},${colName(rule.range.c1)}${rule.range.r1 + 1})>1`], style, priority: 1 } as unknown as ExcelJS.ConditionalFormattingRule] })
+      else if (rule.type === 'scale') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'colorScale', cfvo: [{ type: 'min' }, { type: 'max' }], color: [{ argb: 'FFFFFFFF' }, { argb: argb(rule.bg ?? '#22c55e')! }], priority: 1 } as unknown as ExcelJS.ConditionalFormattingRule] })
+      else if (rule.type === 'bar') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'dataBar', cfvo: [{ type: 'min' }, { type: 'max' }], color: { argb: argb(rule.bg ?? '#60a5fa')! }, gradient: true, priority: 1 } as unknown as ExcelJS.ConditionalFormattingRule] })
       else if (rule.type === 'contains') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'containsText', operator: 'containsText', text: rule.a ?? '', style, priority: 1 } as ExcelJS.ContainsTextRuleType] })
     }
   })
-  const buf = await out.xlsx.writeBuffer()
-  return new Blob([buf as ArrayBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  let buf = (await out.xlsx.writeBuffer()) as ArrayBuffer
+  // ExcelJS cannot write charts: add them to the package afterwards
+  const parts: ChartPart[] = []
+  wb.sheets.forEach((sh, si) => (sh.charts ?? []).forEach((def) => {
+    const data = buildChartData(def, (r, c) => calc.value(si, r, c))
+    if (data.series.length) parts.push({ sheet: si, xml: buildChartXml(def, data, sh.name.slice(0, 31)), def, colW: sh.colW, rowH: sh.rowH })
+  }))
+  if (parts.length) buf = await injectCharts(await JSZip.loadAsync(buf), parts)
+  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
 
 export function exportCsv(sheet: Sheet, wb: Workbook, si: number, display: (v: V, fmt?: string) => string, delimiter = ';'): Blob {
