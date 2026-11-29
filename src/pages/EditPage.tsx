@@ -9,7 +9,7 @@ import {
   Presentation,
   Upload,
 } from 'lucide-react'
-import { ACCEPTED_DOCUMENT_EXTENSIONS } from '@/tools/document/docFormats'
+import { ACCEPTED_DOCUMENT_EXTENSIONS } from '@/tools/document/acceptedExtensions'
 import { cn } from '@/lib/utils'
 import { ICON_TILE, Page, PageHeader } from '@/components/layout/PageShell'
 

@@ -17,8 +17,7 @@ import {
 
 export type DocFormat = 'docx' | 'txt' | 'md' | 'html' | 'rtf'
 
-export const ACCEPTED_DOCUMENT_EXTENSIONS =
-  '.docx,.edavio,.txt,.md,.markdown,.html,.htm,.rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/html,application/rtf'
+export { ACCEPTED_DOCUMENT_EXTENSIONS } from './acceptedExtensions'
 
 export function detectDocFormat(fileName: string): DocFormat {
   const lower = fileName.toLowerCase()
