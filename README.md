@@ -10,14 +10,14 @@
 
 | Section | What you can do |
 |---|---|
-| **Create / Edit** | PDF editor (text, shapes, drawing, redaction, stamps, signatures, system fonts, watermark, page numbers) · Word-style document editor (DOCX, HTML, Markdown, TXT) · Excel-style spreadsheet (formulas, charts, pivot tables, validation, XLSX/CSV) · Presentations (themes, transitions, presenter mode, PPTX export) · tabs and `.edavio` project files |
+| **Create / Edit** | PDF editor (text, shapes, drawing, redaction, stamps, signatures, system fonts, watermark, page numbers) · Word-style document editor (DOCX, HTML, Markdown, TXT) · Excel-style spreadsheet (formulas, charts, pivot tables, conditional formatting, validation, XLSX export with native charts) · Presentations (themes, transitions, speaker notes, presenter mode, PPTX / PDF / PNG export) · tabs and `.edavio` project files |
 | **Read** | PDF (zoom, search, dark mode), DOCX, XLSX/CSV, PPTX, images (zoom, rotate, slideshow), text/Markdown/JSON/CSV, EPUB and CBZ |
 | **Compress** | PDF, images, Office/ODF documents, video/audio, ZIP/TAR.GZ creation and extraction (also 7Z and RAR) |
-| **Convert** | Images, PDF ↔ images, spreadsheets, documents (DOCX ↔ PDF ↔ HTML ↔ Markdown), audio/video (MP4, WebM, GIF, MP3, WAV, FLAC…) powered by ffmpeg compiled to WebAssembly |
-| **PDF tools** | Merge, split, reorder, rotate pages · password protection (AES-128) · offline OCR (French and English) that makes scanned PDFs searchable |
+| **Convert** | Images, PDF ↔ images, spreadsheets, documents (DOCX ↔ PDF ↔ HTML ↔ Markdown), audio/video (MP4, WebM, animated GIF with optimised palette, MP3, WAV, FLAC…; images to JPG/PNG/WebP/AVIF) powered by ffmpeg compiled to WebAssembly |
+| **PDF tools** | Merge, split, reorder, rotate pages · password protection and unlocking (known password) · watermark · page numbers · signature (drawn or typed) · side-by-side/overlay comparison of two PDFs · offline OCR (French and English) · batch mode on several files |
 | **Download** | Download a video or audio from a link (YouTube and 1000+ sites) with [yt-dlp](https://github.com/yt-dlp/yt-dlp) — desktop app only, for content you have the right to download |
 
-Light, dark and system themes. The app updates itself when a new release is published.
+Light, dark and system themes · customisable shortcuts (press `?`) · autosave with recovery after a crash · recent files · "Open with Edavio" from the file explorer · compress a PDF to a target size. The app updates itself when a new release is published.
 
 <table>
 <tr>
@@ -37,7 +37,7 @@ Light, dark and system themes. The app updates itself when a new release is publ
 ## Install
 
 Download the latest installer from the [Releases](https://github.com/Julien2712/edavio/releases) page (`Edavio-Setup-x.y.z.exe` for Windows, `.dmg` for macOS, `.AppImage` for Linux).
-The installers are not code-signed yet: Windows SmartScreen may ask for confirmation on first launch.
+The installers are not code-signed yet (see [docs/code-signing.md](docs/code-signing.md)): Windows SmartScreen may ask for confirmation on first launch.
 
 ## Development
 
@@ -54,6 +54,7 @@ npm run dev        # Electron with hot reload
 |---|---|
 | `npm run dev:web` | Browser-only mode (`http://127.0.0.1:5173`) — the video downloader needs the desktop app |
 | `npm test` | Unit tests (vitest) |
+| `npm run test:e2e` | End-to-end and accessibility tests (Playwright + axe; run `npx playwright install chromium` once) |
 | `npx tsc -b` | Type-check |
 | `npm run dist` | Build an installer into `./release` |
 | `npm run release` | Build and publish to GitHub Releases (needs `GH_TOKEN`) |
@@ -66,6 +67,8 @@ git push --follow-tags     # GitHub Actions builds Windows, macOS and Linux inst
 ```
 
 Installed apps check GitHub Releases on startup and offer to restart once the update is downloaded.
+
+See also: [Contributing](CONTRIBUTING.md) · [Tools guide](docs/tools.md) · [Troubleshooting](docs/troubleshooting.md) · [Code signing](docs/code-signing.md)
 
 ## Stack
 
