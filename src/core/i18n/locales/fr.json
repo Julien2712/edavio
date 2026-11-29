@@ -70,7 +70,15 @@
     },
     "recent": "Fichiers récents",
     "recentClear": "Effacer",
-    "recentSearch": "Rechercher (nom ou contenu)"
+    "recentSearch": "Rechercher (nom ou contenu)",
+    "search": "Rechercher un outil ou un fichier…",
+    "dropTitle": "Ouvrir un fichier",
+    "dropHint": "Glissez-le n'importe où, ou cliquez pour parcourir",
+    "createBlank": "Nouveau, vide",
+    "allTools": "Tous les outils",
+    "filterAll": "Tous",
+    "filterTools": "Filtrer les outils",
+    "noResult": "Aucun résultat."
   },
   "tools": {
     "pdfEditor": {

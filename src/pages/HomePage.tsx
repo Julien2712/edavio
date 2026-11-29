@@ -1,254 +1,47 @@
-import { ToolRegistry } from '@/tools'
-import { useTranslation } from 'react-i18next'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  ArrowRight,
-  BookOpen,
-  FilePlus2,
-  FileOutput,
-  FolderOpen,
-  FileSpreadsheet,
-  FileText,
-  FileType2,
-  Images,
-  Minimize2,
-  Presentation,
-} from 'lucide-react'
-import { clearRecent, listRecent, openRecent, type RecentItem } from '@/workspace/recent'
+import { useTranslation } from 'react-i18next'
+import { FileSpreadsheet, FileText, FileType2, Lock, Presentation, Search, Trash2, Upload, X } from 'lucide-react'
+import { ToolRegistry } from '@/tools'
+import { ROUTES } from '@/components/layout/DropOpen'
 import { cn } from '@/lib/utils'
-import { ICON_TILE } from '@/components/layout/PageShell'
+import { isProjectFile } from '@/workspace/project'
+import { useWorkspace } from '@/workspace/WorkspaceContext'
+import { clearRecent, listRecent, openRecent, type RecentItem } from '@/workspace/recent'
 
-// ── Static section definitions ─────────────────────────────────────────────────
-
-interface SectionTool {
-  nameKey: string
-  descriptionKey: string
-  icon: React.ElementType
-  iconBg: string
-  route: string
-  available: boolean
+// ── Colours per section (tile background + text, light and dark) ───────────────
+const TONE: Record<string, string> = {
+  edit: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
+  read: 'bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300',
+  compress: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+  convert: 'bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300',
+  pdf: 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300',
+  download: 'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
 }
+const SECTION_ORDER = ['edit', 'pdf', 'convert', 'compress', 'read', 'download']
 
-interface HomeSection {
-  id: string
-  titleKey: string
-  subtitleKey: string
-  accentColor: string
-  headerBg: string
-  headerText: string
-  route: string
-  tools: SectionTool[]
-}
-
-const SECTIONS: HomeSection[] = [
-  {
-    id: 'create',
-    titleKey: 'sections.create',
-    subtitleKey: 'home.sections.createHint',
-    accentColor: 'from-fuchsia-500 to-pink-600',
-    headerBg: 'bg-fuchsia-50 dark:bg-fuchsia-950/60',
-    headerText: 'text-fuchsia-600 dark:text-fuchsia-400',
-    route: '/create',
-    tools: [
-      { nameKey: 'createPage.pdf.title', descriptionKey: 'createPage.pdf.f2', icon: FileText, iconBg: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/60 dark:text-indigo-400', route: '/create', available: true },
-      { nameKey: 'createPage.docs.title', descriptionKey: 'createPage.docs.f1', icon: FileType2, iconBg: 'bg-sky-100 text-sky-600 dark:bg-sky-900/60 dark:text-sky-400', route: '/create', available: true },
-      { nameKey: 'createPage.excel.title', descriptionKey: 'createPage.excel.f1', icon: FileSpreadsheet, iconBg: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-400', route: '/create', available: true },
-      { nameKey: 'createPage.ppt.title', descriptionKey: 'createPage.ppt.f1', icon: Presentation, iconBg: 'bg-orange-100 text-orange-600 dark:bg-orange-900/60 dark:text-orange-400', route: '/create', available: true },
-    ],
-  },
-  {
-    id: 'edit',
-    titleKey: 'sections.edit',
-    subtitleKey: 'home.sections.editHint',
-    accentColor: 'from-indigo-500 to-violet-600',
-    headerBg: 'bg-indigo-50 dark:bg-indigo-950/60',
-    headerText: 'text-indigo-600 dark:text-indigo-400',
-    route: '/edit',
-    tools: [
-      {
-        nameKey: 'tools.pdfEditor.name',
-        descriptionKey: 'tools.pdfEditor.description',
-        icon: FileText,
-        iconBg: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/60 dark:text-indigo-400',
-        route: '/edit',
-        available: true,
-      },
-      {
-        nameKey: 'tools.documentEditor.name',
-        descriptionKey: 'tools.documentEditor.description',
-        icon: FileType2,
-        iconBg: 'bg-sky-100 text-sky-600 dark:bg-sky-900/60 dark:text-sky-400',
-        route: '/edit',
-        available: true,
-      },
-      {
-        nameKey: 'tools.spreadsheetEditor.name',
-        descriptionKey: 'tools.spreadsheetEditor.description',
-        icon: FileSpreadsheet,
-        iconBg: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-400',
-        route: '/edit',
-        available: true,
-      },
-      {
-        nameKey: 'tools.presentationEditor.name',
-        descriptionKey: 'tools.presentationEditor.description',
-        icon: Presentation,
-        iconBg: 'bg-orange-100 text-orange-600 dark:bg-orange-900/60 dark:text-orange-400',
-        route: '/presentations/edit',
-        available: true,
-      },
-    ],
-  },
-  {
-    id: 'read',
-    titleKey: 'sections.read',
-    subtitleKey: 'home.sections.readHint',
-    accentColor: 'from-sky-500 to-blue-600',
-    headerBg: 'bg-sky-50 dark:bg-sky-950/60',
-    headerText: 'text-sky-600 dark:text-sky-400',
-    route: '/read',
-    tools: [
-      {
-        nameKey: 'tools.documentReader.name',
-        descriptionKey: 'tools.documentReader.description',
-        icon: BookOpen,
-        iconBg: 'bg-sky-100 text-sky-600 dark:bg-sky-900/60 dark:text-sky-400',
-        route: '/read',
-        available: false,
-      },
-    ],
-  },
-  {
-    id: 'compress',
-    titleKey: 'sections.compress',
-    subtitleKey: 'home.sections.compressHint',
-    accentColor: 'from-emerald-500 to-teal-600',
-    headerBg: 'bg-emerald-50 dark:bg-emerald-950/60',
-    headerText: 'text-emerald-600 dark:text-emerald-400',
-    route: '/compress',
-    tools: [
-      {
-        nameKey: 'tools.pdfCompressor.name',
-        descriptionKey: 'tools.pdfCompressor.description',
-        icon: Minimize2,
-        iconBg: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-400',
-        route: '/compress',
-        available: false,
-      },
-    ],
-  },
-  {
-    id: 'convert',
-    titleKey: 'sections.convert',
-    subtitleKey: 'home.sections.convertHint',
-    accentColor: 'from-orange-500 to-red-500',
-    headerBg: 'bg-orange-50 dark:bg-orange-950/60',
-    headerText: 'text-orange-600 dark:text-orange-400',
-    route: '/convert/documents',
-    tools: [
-      {
-        nameKey: 'tools.imageConverter.name',
-        descriptionKey: 'tools.imageConverter.description',
-        icon: Images,
-        iconBg: 'bg-orange-100 text-orange-600 dark:bg-orange-900/60 dark:text-orange-400',
-        route: '/convert/images',
-        available: false,
-      },
-      {
-        nameKey: 'tools.documentConverter.name',
-        descriptionKey: 'tools.documentConverter.description',
-        icon: FileOutput,
-        iconBg: 'bg-red-100 text-red-600 dark:bg-red-900/60 dark:text-red-400',
-        route: '/convert/documents',
-        available: false,
-      },
-    ],
-  },
-  {
-    id: 'pdf',
-    titleKey: 'sections.pdf',
-    subtitleKey: 'home.sections.pdfHint',
-    accentColor: '',
-    headerBg: '',
-    headerText: '',
-    route: '/pdf-tools/organize',
-    tools: [],
-  },
-  {
-    id: 'download',
-    titleKey: 'sections.download',
-    subtitleKey: 'home.sections.downloadHint',
-    accentColor: 'from-rose-500 to-pink-600',
-    headerBg: 'bg-rose-50 dark:bg-rose-950/60',
-    headerText: 'text-rose-600 dark:text-rose-400',
-    route: '/download',
-    tools: [],
-  },
-]
-
-const SECTION_ICON_BG: Record<string, string> = {
-  read: 'bg-sky-100 text-sky-600 dark:bg-sky-900/60 dark:text-sky-400',
-  compress: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/60 dark:text-emerald-400',
-  convert: 'bg-orange-100 text-orange-600 dark:bg-orange-900/60 dark:text-orange-400',
-  pdf: '',
-  download: 'bg-rose-100 text-rose-600 dark:bg-rose-900/60 dark:text-rose-400',
-}
-for (const sec of SECTIONS) {
-  if (!SECTION_ICON_BG[sec.id]) continue
-  sec.tools = ToolRegistry.list()
-    .filter((tool) => tool.section === sec.id && tool.component)
-    .map((tool) => ({ nameKey: tool.nameKey, descriptionKey: tool.descriptionKey, icon: tool.icon, iconBg: SECTION_ICON_BG[sec.id]!, route: tool.route, available: tool.status === 'available' }))
-}
-
-// ── Sub-components ─────────────────────────────────────────────────────────────
-
-function SectionCard({ section }: { section: HomeSection }) {
-  const { t } = useTranslation()
-  return (
-    <section>
-      <div className="mb-2 flex items-baseline justify-between gap-3 border-b border-[var(--color-border)] pb-2">
-        <div>
-          <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">{t(section.titleKey)}</h2>
-          <p className="mt-0.5 text-xs text-[var(--color-text-tertiary)]">{t(section.subtitleKey)}</p>
-        </div>
-        <Link to={section.route} className="inline-flex shrink-0 items-center gap-1 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]">
-          {t('home.seeAll')}
-          <ArrowRight className="size-3" aria-hidden />
-        </Link>
-      </div>
-      <ul>
-        {section.tools.map((tool) => {
-          const Icon = tool.icon
-          const row = (
-            <div className={cn('flex items-center gap-3 rounded-lg px-2 py-2.5 transition-colors', tool.available ? 'hover:bg-[var(--color-surface-raised)]' : 'opacity-55')}>
-              <div className={cn(ICON_TILE, 'size-9')}><Icon className="size-4" aria-hidden /></div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-[var(--color-text-primary)]">{t(tool.nameKey)}</p>
-                <p className="truncate text-xs text-[var(--color-text-secondary)]">{t(tool.descriptionKey)}</p>
-              </div>
-              {!tool.available && <span className="shrink-0 text-[11px] text-[var(--color-text-tertiary)]">{t('home.comingSoon')}</span>}
-            </div>
-          )
-          return <li key={tool.nameKey}>{tool.available ? <Link to={tool.route} className="block">{row}</Link> : row}</li>
-        })}
-      </ul>
-    </section>
-  )
-}
-
-const QUICK = [
-  { key: 'pdf', icon: FileText, route: '/pdf/edit' },
-  { key: 'docs', icon: FileType2, route: '/documents/edit' },
-  { key: 'excel', icon: FileSpreadsheet, route: '/spreadsheets/edit' },
-  { key: 'ppt', icon: Presentation, route: '/presentations/edit' },
+const CREATE = [
+  { key: 'pdf', icon: FileText, route: '/pdf/edit', tone: 'bg-red-100 text-red-600 dark:bg-red-500/15 dark:text-red-300' },
+  { key: 'docs', icon: FileType2, route: '/documents/edit', tone: 'bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300' },
+  { key: 'excel', icon: FileSpreadsheet, route: '/spreadsheets/edit', tone: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' },
+  { key: 'ppt', icon: Presentation, route: '/presentations/edit', tone: 'bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300' },
 ] as const
 
-// ── Page ───────────────────────────────────────────────────────────────────────
+const PICK = '.pdf,.docx,.html,.htm,.md,.markdown,.txt,.xlsx,.xlsm,.xls,.csv,.tsv,.ods,.pptx,.edavio'
+
+const extOf = (n: string) => (n.split('.').pop() ?? '').slice(0, 4).toUpperCase()
+const EXT_TONE = (n: string) =>
+  /\.pdf$/i.test(n) ? TONE.pdf! : /\.(docx|html?|md|markdown|txt)$/i.test(n) ? TONE.read! : /\.(xlsx|xlsm|xls|csv|tsv|ods)$/i.test(n) ? TONE.compress! : TONE.convert!
+const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(b / 1024))} Ko`)
 
 export default function HomePage() {
   const { t } = useTranslation()
+  const tx = t as unknown as (k: string, o?: object) => string
   const navigate = useNavigate()
+  const ws = useWorkspace()
+  const pick = useRef<HTMLInputElement>(null)
+
+  // ── recent files
   const [recent, setRecent] = useState<RecentItem[]>(() => listRecent())
   useEffect(() => {
     const f = () => setRecent(listRecent())
@@ -262,72 +55,134 @@ export default function HomePage() {
     navigate(r.route, file ? { state: { file } } : undefined)
   }
 
+  // ── open a file from the picker
+  const openPicked = (file: File | undefined) => {
+    if (!file) return
+    if (isProjectFile(file)) { void ws.openProjectFile(file); return }
+    const route = ROUTES.find(([re]) => re.test(file.name))?.[1]
+    if (route) navigate(route, { state: { file } })
+  }
+
+  // ── tools grid with section filter
+  const [filter, setFilter] = useState<string>('all')
+  const [q, setQ] = useState('')
+  const tools = useMemo(
+    () => ToolRegistry.list().filter((tool) => tool.component && tool.status === 'available' && SECTION_ORDER.includes(tool.section))
+      .sort((a, b) => SECTION_ORDER.indexOf(a.section) - SECTION_ORDER.indexOf(b.section)),
+    [],
+  )
+  const shown = tools.filter((tool) => {
+    if (filter !== 'all' && tool.section !== filter) return false
+    const s = q.trim().toLowerCase()
+    return !s || `${tx(tool.nameKey)} ${tx(tool.descriptionKey)}`.toLowerCase().includes(s)
+  })
+
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-6">
-      <section className="pt-14 pb-10">
-        <h1 className="max-w-2xl text-4xl font-semibold tracking-tight text-[var(--color-text-primary)]">{t('home.title')}</h1>
-        <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--color-text-secondary)]">{t('home.subtitle')}</p>
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          <Link to="/create" className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]">
-            <FilePlus2 className="size-4" aria-hidden />
-            {t('home.newDocument')}
-          </Link>
-          <Link to="/edit" className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-raised)]">
-            <FolderOpen className="size-4" aria-hidden />
-            {t('home.openFile')}
-          </Link>
+    <div className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
+      {/* Hero: one line of text, then the two things people do first */}
+      <section className="pt-10 pb-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-semibold tracking-tight text-[var(--color-text-primary)] sm:text-4xl">{tx('home.title')}</h1>
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-[var(--color-text-secondary)]"><Lock className="size-3.5" aria-hidden />{tx('home.privacyNote')}</p>
+          </div>
+          <button type="button" onClick={() => window.dispatchEvent(new Event('edavio:palette'))}
+            className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-left text-sm text-[var(--color-text-tertiary)] shadow-sm transition-colors hover:border-[var(--color-text-tertiary)] sm:w-80">
+            <Search className="size-4" aria-hidden /><span className="flex-1">{tx('home.search')}</span><kbd className="rounded border border-[var(--color-border)] px-1.5 text-[11px]">Ctrl K</kbd>
+          </button>
         </div>
-        <p className="mt-5 text-xs text-[var(--color-text-tertiary)]">
-          {t('home.heroFeature1')} · {t('home.heroFeature2')} · {t('home.heroFeature3')}
-        </p>
+
+        <div className="mt-7 grid gap-3 lg:grid-cols-[1fr_1.6fr]">
+          {/* Open */}
+          <button type="button" onClick={() => pick.current?.click()}
+            className="group flex min-h-36 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-light)]">
+            <span className="flex size-11 items-center justify-center rounded-full bg-[var(--color-accent-light)] text-[var(--color-accent)]"><Upload className="size-5" aria-hidden /></span>
+            <span className="text-sm font-semibold text-[var(--color-text-primary)]">{tx('home.dropTitle')}</span>
+            <span className="text-xs text-[var(--color-text-tertiary)]">{tx('home.dropHint')}</span>
+          </button>
+          <input ref={pick} type="file" accept={PICK} aria-label={tx('home.openFile')} className="hidden" onChange={(e) => { openPicked(e.target.files?.[0]); e.target.value = '' }} />
+
+          {/* Create */}
+          <div className="grid grid-cols-2 gap-3">
+            {CREATE.map((c) => {
+              const Icon = c.icon
+              return (
+                <button key={c.key} type="button" onClick={() => navigate(c.route, { state: { newBlank: true } })}
+                  className="flex items-center gap-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[var(--color-text-tertiary)] hover:shadow-md">
+                  <span className={cn('flex size-11 shrink-0 items-center justify-center rounded-xl', c.tone)}><Icon className="size-5" aria-hidden /></span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-[var(--color-text-primary)]">{tx(`home.quick.${c.key}`)}</span>
+                    <span className="block text-xs text-[var(--color-text-tertiary)]">{tx('home.createBlank')}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
       </section>
 
-      <section className="pb-12">
-        <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-[var(--color-text-tertiary)]">{t('home.quickStart')}</h2>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {QUICK.map((q) => {
-            const Icon = q.icon
-            return (
-              <button key={q.key} type="button" onClick={() => navigate(q.route, { state: { newBlank: true } })}
-                className="flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 text-left transition-colors hover:border-[var(--color-text-tertiary)]">
-                <span className={ICON_TILE}><Icon className="size-5" aria-hidden /></span>
-                <span>
-                  <span className="block text-sm font-medium text-[var(--color-text-primary)]">{t(`home.quick.${q.key}`)}</span>
-                  <span className="block text-xs text-[var(--color-text-tertiary)]">{t('home.quickBlank')}</span>
+      {/* Recent */}
+      {recent.length > 0 && (
+        <section className="pb-10">
+          <div className="mb-3 flex items-center gap-3">
+            <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">{tx('home.recent')}</h2>
+            {recent.length > 1 && (
+              <input type="search" value={rq} onChange={(e) => setRq(e.target.value)} placeholder={tx('home.recentSearch')} aria-label={tx('home.recentSearch')}
+                className="ml-auto h-8 w-52 max-w-[45%] rounded-lg border border-[var(--color-border)] bg-transparent px-2.5 text-xs outline-none focus:border-[var(--color-accent)]" />
+            )}
+            <button type="button" onClick={() => void clearRecent()} title={tx('home.recentClear')} aria-label={tx('home.recentClear')}
+              className={cn('rounded-md p-1.5 text-[var(--color-text-tertiary)] hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text-primary)]', recent.length <= 1 && 'ml-auto')}><Trash2 className="size-4" /></button>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {shownRecent.map((r) => (
+              <button key={r.id} type="button" onClick={() => void reopen(r)}
+                className="flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-left transition-colors hover:border-[var(--color-text-tertiary)]">
+                <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold', EXT_TONE(r.name))}>{extOf(r.name)}</span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-[var(--color-text-primary)]">{r.name}</span>
+                  <span className="block truncate text-xs text-[var(--color-text-tertiary)]">{new Date(r.ts).toLocaleDateString()} · {fmtSize(r.size)}</span>
                 </span>
               </button>
-            )
-          })}
-        </div>
-      </section>
-
-      {recent.length > 0 && (
-        <section className="pb-12">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-tertiary)]">{t('home.recent')}</h2>
-            {recent.length > 1 && <input type="search" value={rq} onChange={(e) => setRq(e.target.value)} placeholder={t('home.recentSearch')} aria-label={t('home.recentSearch')} className="mx-3 h-7 min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-transparent px-2 text-xs outline-none focus:border-[var(--color-accent)]" />}
-            <button type="button" onClick={() => void clearRecent()} className="text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]">{t('home.recentClear')}</button>
-          </div>
-          <ul className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-            {shownRecent.map((r) => (
-              <li key={r.id}>
-                <button type="button" onClick={() => void reopen(r)} className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-[var(--color-surface-raised)]">
-                  <span className="truncate font-medium text-[var(--color-text-primary)]">{r.name}</span>
-                  <span className="shrink-0 text-xs text-[var(--color-text-tertiary)]">{new Date(r.ts).toLocaleDateString()} · {(r.size / 1024 / 1024 >= 1 ? `${(r.size / 1024 / 1024).toFixed(1)} Mo` : `${Math.max(1, Math.round(r.size / 1024))} Ko`)}</span>
-                </button>
-              </li>
             ))}
-          </ul>
+            {shownRecent.length === 0 && <p className="text-sm text-[var(--color-text-tertiary)]">{tx('home.noResult')}</p>}
+          </div>
         </section>
       )}
 
-      <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
-        {SECTIONS.filter((s) => s.tools.length > 0).map((section) => (
-          <SectionCard key={section.id} section={section} />
-        ))}
-      </div>
-
-      <p className="mt-14 text-xs text-[var(--color-text-tertiary)]">{t('home.privacyNote')}</p>
+      {/* All tools */}
+      <section>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <h2 className="mr-2 text-sm font-semibold text-[var(--color-text-primary)]">{tx('home.allTools')}</h2>
+          {['all', ...SECTION_ORDER].map((s) => (
+            <button key={s} type="button" aria-pressed={filter === s} onClick={() => setFilter(s)}
+              className={cn('h-8 rounded-full border px-3 text-xs font-medium transition-colors', filter === s ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white' : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-raised)]')}>
+              {s === 'all' ? tx('home.filterAll') : tx(`sections.${s}`)}
+            </button>
+          ))}
+          <div className="relative ml-auto w-full sm:w-56">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--color-text-tertiary)]" aria-hidden />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('home.filterTools')} aria-label={tx('home.filterTools')}
+              className="h-8 w-full rounded-lg border border-[var(--color-border)] bg-transparent pl-8 pr-7 text-xs outline-none focus:border-[var(--color-accent)]" />
+            {q && <button type="button" aria-label={tx('shortcuts.close')} onClick={() => setQ('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[var(--color-text-tertiary)]"><X className="size-3.5" /></button>}
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {shown.map((tool) => {
+            const Icon = tool.icon
+            return (
+              <Link key={tool.id} to={tool.route}
+                className="flex items-start gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3.5 transition-all hover:-translate-y-0.5 hover:border-[var(--color-text-tertiary)] hover:shadow-sm">
+                <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg', TONE[tool.section])}><Icon className="size-[18px]" aria-hidden /></span>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-[var(--color-text-primary)]">{tx(tool.nameKey)}</span>
+                  <span className="mt-0.5 line-clamp-2 text-xs leading-snug text-[var(--color-text-secondary)]">{tx(tool.descriptionKey)}</span>
+                </span>
+              </Link>
+            )
+          })}
+          {shown.length === 0 && <p className="text-sm text-[var(--color-text-tertiary)]">{tx('home.noResult')}</p>}
+        </div>
+      </section>
     </div>
   )
 }
