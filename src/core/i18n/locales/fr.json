@@ -775,7 +775,11 @@
       "zoom-out": "Zoom arrière",
       "flip": "Retourner",
       "circle": "Cercle"
-    }
+    },
+    "exportPdfHint": "Exporter en PDF (une page par diapositive)",
+    "exportPngHint": "Exporter en images PNG (archive ZIP)",
+    "notes": "Notes de l'orateur",
+    "notesPh": "Notes de l'orateur…"
   },
   "workspace": {
     "tabs": "Onglets ouverts",

@@ -594,7 +594,16 @@ export async function importPptx(file: File | ArrayBuffer): Promise<ImportResult
       (await backgroundOf(path(mx, 'cSld', 'bg'), masterPc)) ?? { color: '#' + ctx.scheme[map.bg1 ?? 'lt1']! }
 
     if (sx.getElementsByTagName('mc:AlternateContent').length || [...sx.getElementsByTagName('*')].some((n) => n.localName === 'chart' || n.localName === 'relIds')) sawUnsupported = true
-    slides.push({ id: uid(), bg: bg.color ?? '#ffffff', bgImage: bg.image, elements: els })
+    // speaker notes: text of the body placeholder of the notes slide
+    let notes: string | undefined
+    const nRel = Object.values(sRels).find((r) => r.type === 'notesSlide')
+    if (nRel) {
+      const nx = await readXml(zip, nRel.target)
+      const body = [...(nx?.getElementsByTagName('*') ?? [])].filter((n) => n.localName === 'sp').find((n) => [...n.getElementsByTagName('*')].some((e) => e.localName === 'ph' && e.getAttribute('type') === 'body'))
+      const txt = body ? [...body.getElementsByTagName('*')].filter((n) => n.localName === 'p').map((p) => [...p.getElementsByTagName('*')].filter((t) => t.localName === 't').map((t) => t.textContent).join('')).join('\n').trim() : ''
+      if (txt) notes = txt
+    }
+    slides.push({ id: uid(), bg: bg.color ?? '#ffffff', bgImage: bg.image, elements: els, ...(notes ? { notes } : {}) })
   }
 
   if (sawUnsupported) warnings.push('unsupported')

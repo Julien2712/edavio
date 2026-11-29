@@ -136,6 +136,8 @@ export interface Transition {
 export interface Slide {
   id: string
   transition?: Transition
+  /** speaker notes */
+  notes?: string
   bg: string
   bgImage?: string
   elements: SlideEl[]

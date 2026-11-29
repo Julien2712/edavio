@@ -20,6 +20,7 @@ import { ColorMenu, FontPicker, Menu, MenuItem, MenuTitle, Sep, SizeField, Tb } 
 import { domToParas, exec, execFontSize, formatAtSelection, formatOfEl, mapRuns, selectedBlocks, type Format } from './richText'
 import { importPptx } from './pptxImport'
 import { exportPptx } from './pptxExport'
+import { exportSlidesPdf, exportSlidesPng } from './slideExport'
 import { DEFAULT_FONT, TRANSITIONS } from './model'
 import { useTabBridge } from '@/workspace/useTabBridge'
 import { isProjectFile, type ProjectFile } from '@/workspace/project'
@@ -607,6 +608,23 @@ export default function PresentationEditorPage() {
     })
   }
 
+  const doRaster = async (kind: 'pdf' | 'png') => {
+    if (!doc) return
+    stopEditing()
+    setBusy(true)
+    try {
+      const d = { ...doc, slides: docRef.current!.slides }
+      const name = (doc.title || s('untitled')).trim()
+      downloadBlob(kind === 'pdf' ? await exportSlidesPdf(d) : await exportSlidesPng(d), `${name}.${kind === 'pdf' ? 'pdf' : 'zip'}`)
+      setNotice(s('exportSuccess'))
+    } catch (e) {
+      console.error(e)
+      setError(s('exportError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const doExport = async () => {
     if (!doc) return
     stopEditing()
@@ -957,6 +975,8 @@ export default function PresentationEditorPage() {
         <Button variant="secondary" size="sm" onClick={() => fileInput.current?.click()} className="gap-1.5"><Upload className="size-4" />{s('open')}</Button>
         <Button variant="secondary" size="sm" title={t('workspace.saveProjectHint')} onClick={() => { stopEditing(); void saveProject() }} className="gap-1.5"><Save className="size-4" />{t('workspace.saveProject')}</Button>
         <Button variant="secondary" size="sm" onClick={() => { stopEditing(); setPresenting(slideIdx) }} className="gap-1.5"><Play className="size-4" />{s('present')}</Button>
+        <Button variant="secondary" size="sm" onClick={() => void doRaster('pdf')} disabled={busy} title={s('exportPdfHint')}>PDF</Button>
+        <Button variant="secondary" size="sm" onClick={() => void doRaster('png')} disabled={busy} title={s('exportPngHint')}>PNG</Button>
         <Button size="sm" onClick={() => void doExport()} disabled={busy} className="gap-1.5"><Download className="size-4" />{busy ? s('exporting') : s('export')}</Button>
         <input ref={fileInput} type="file" accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
@@ -1191,6 +1211,15 @@ export default function PresentationEditorPage() {
           </div>
         </div>
       </div>
+
+      <textarea
+        value={slide.notes ?? ''}
+        onChange={(e) => patchSlide((sl) => ({ ...sl, notes: e.target.value }), 'notes')}
+        placeholder={s('notesPh')}
+        aria-label={s('notes')}
+        rows={2}
+        className="max-h-40 min-h-12 shrink-0 resize-y border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm outline-none placeholder:text-[var(--color-text-muted)]"
+      />
 
       <div className="flex h-7 shrink-0 items-center justify-between border-t border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-xs text-[var(--color-text-muted)]">
         <span>{s('slideOf', { n: slideIdx + 1, total: doc.slides.length })}</span>

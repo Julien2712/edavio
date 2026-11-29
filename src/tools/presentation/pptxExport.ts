@@ -116,6 +116,7 @@ export async function exportPptx(deck: Deck): Promise<Blob> {
     if (s.bgImage) slide.background = { data: s.bgImage }
     else slide.background = { color: hex(s.bg)! }
     for (const el of s.elements) addElement(slide, el, pres)
+    if (s.notes) slide.addNotes(s.notes)
   }
   const out = (await pres.write({ outputType: 'blob' })) as Blob
   if (!deck.slides.some((sl) => sl.transition && (sl.transition.type !== 'none' || sl.transition.after != null))) return out

@@ -775,7 +775,11 @@
       "zoom-out": "Zoom out",
       "flip": "Flip",
       "circle": "Circle"
-    }
+    },
+    "exportPdfHint": "Export as PDF (one page per slide)",
+    "exportPngHint": "Export as PNG images (ZIP)",
+    "notes": "Speaker notes",
+    "notesPh": "Speaker notes…"
   },
   "workspace": {
     "tabs": "Open tabs",
