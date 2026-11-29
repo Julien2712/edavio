@@ -1,5 +1,6 @@
 import { ToolRegistry } from '@/tools'
 import { useTranslation } from 'react-i18next'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
@@ -14,6 +15,7 @@ import {
   Minimize2,
   Presentation,
 } from 'lucide-react'
+import { clearRecent, listRecent, openRecent, type RecentItem } from '@/workspace/recent'
 import { cn } from '@/lib/utils'
 import { ICON_TILE } from '@/components/layout/PageShell'
 
@@ -247,6 +249,16 @@ const QUICK = [
 export default function HomePage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const [recent, setRecent] = useState<RecentItem[]>(() => listRecent())
+  useEffect(() => {
+    const f = () => setRecent(listRecent())
+    window.addEventListener('edavio:recent', f)
+    return () => window.removeEventListener('edavio:recent', f)
+  }, [])
+  const reopen = async (r: RecentItem) => {
+    const file = await openRecent(r)
+    navigate(r.route, file ? { state: { file } } : undefined)
+  }
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-24 sm:px-6">
@@ -286,6 +298,25 @@ export default function HomePage() {
           })}
         </div>
       </section>
+
+      {recent.length > 0 && (
+        <section className="pb-12">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-tertiary)]">{t('home.recent')}</h2>
+            <button type="button" onClick={() => void clearRecent()} className="text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]">{t('home.recentClear')}</button>
+          </div>
+          <ul className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
+            {recent.map((r) => (
+              <li key={r.id}>
+                <button type="button" onClick={() => void reopen(r)} className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-[var(--color-surface-raised)]">
+                  <span className="truncate font-medium text-[var(--color-text-primary)]">{r.name}</span>
+                  <span className="shrink-0 text-xs text-[var(--color-text-tertiary)]">{new Date(r.ts).toLocaleDateString()} · {(r.size / 1024 / 1024 >= 1 ? `${(r.size / 1024 / 1024).toFixed(1)} Mo` : `${Math.max(1, Math.round(r.size / 1024))} Ko`)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid gap-x-12 gap-y-10 md:grid-cols-2">
         {SECTIONS.filter((s) => s.tools.length > 0).map((section) => (

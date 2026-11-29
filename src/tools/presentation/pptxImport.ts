@@ -117,7 +117,14 @@ function fillOf(sp: X | null, ctx: Ctx, map: Record<string, string>): Paint | nu
   for (const c of kids(sp)) {
     if (c.localName === 'noFill') return null
     if (c.localName === 'solidFill') return colorOf(kids(c)[0] ?? null, ctx, map)
-    if (c.localName === 'gradFill') return colorOf(kids(kid(c, 'gsLst'), 'gs')[0] ? kids(kids(kid(c, 'gsLst'), 'gs')[0])[0] ?? null : null, ctx, map)
+    if (c.localName === 'gradFill') {
+      const gs = kids(kid(c, 'gsLst'), 'gs').map((g) => colorOf(kids(g)[0] ?? null, ctx, map)).filter((x): x is Paint => !!x)
+      if (!gs.length) return null
+      // no gradient support in the model: use the middle between the first and last stops
+      const a = gs[0]!, b = gs[gs.length - 1]!
+      const mix = [1, 3, 5].map((i) => hex2((parseInt(a.color.slice(i, i + 2), 16) + parseInt(b.color.slice(i, i + 2), 16)) / 2)).join('')
+      return { color: `#${mix}`, alpha: (a.alpha + b.alpha) / 2 }
+    }
   }
   return undefined
 }
@@ -358,7 +365,7 @@ function parseSp(sp: X, pc: PartCtx, g: GroupT | null, out: SlideEl[], order: { 
   const style = kid(sp, 'style')
   const fillRef = colorOf(kids(kid(style, 'fillRef'))[0] ?? null, ctx, map)
   const lnRef = colorOf(kids(kid(style, 'lnRef'))[0] ?? null, ctx, map)
-  const fillFinal = fill === undefined ? (k || !style ? null : fillRef) : fill
+  const fillFinal = fill === undefined && kid(spPr, 'blipFill') ? null : fill === undefined ? (k || !style ? null : fillRef) : fill
   const lineFinal = lnFill === undefined ? (k || !style ? null : lnRef) : lnFill
 
   const txBody = kid(sp, 'txBody')
@@ -372,6 +379,12 @@ function parseSp(sp: X, pc: PartCtx, g: GroupT | null, out: SlideEl[], order: { 
   const fr = colorOf(kids(kid(style, 'fontRef'))[0] ?? null, ctx, map)
   if (fr && !k) fallback.color = fr.color
   const paras = paragraphs(txBody, ctx, map, [masterLst, inherited?.lst ?? null, path(txBody, 'lstStyle')], fallback)
+  // "shrink text on overflow": PowerPoint stores the scale it applied
+  const fs = Number(attr(path(kid(txBody, 'bodyPr'), 'normAutofit'), 'fontScale') ?? 100000) / 100000
+  if (fs > 0 && fs < 1) {
+    for (const p of paras) for (const r of p.runs) r.size = Math.round((r.size ?? fallback.size ?? 18) * fs * 2) / 2
+    fallback.size = Math.round((fallback.size ?? 18) * fs * 2) / 2
+  }
 
   const bodyPr = kid(txBody, 'bodyPr')
   const anchor = attr(bodyPr, 'anchor') ?? attr(inherited?.bodyPr ?? null, 'anchor')
@@ -406,13 +419,24 @@ function parseSp(sp: X, pc: PartCtx, g: GroupT | null, out: SlideEl[], order: { 
 async function parsePic(pic: X, pc: PartCtx, g: GroupT | null, out: SlideEl[]) {
   const xf = xfOf(path(pic, 'spPr', 'xfrm'), g)
   if (!xf) return
-  const blip = path(pic, 'blipFill', 'blip')
+  await pushBlip(kid(pic, 'blipFill'), xf, pc, out)
+}
+
+/** Picture used as the fill of a shape: drawn as an image behind it */
+async function parseBlipShape(sp: X, pc: PartCtx, g: GroupT | null, out: SlideEl[]) {
+  const spPr = kid(sp, 'spPr')
+  const xf = xfOf(kid(spPr, 'xfrm'), g)
+  if (xf && kid(spPr, 'blipFill')) await pushBlip(kid(spPr, 'blipFill'), xf, pc, out)
+}
+
+async function pushBlip(blipFill: X | null, xf: Xf, pc: PartCtx, out: SlideEl[]) {
+  const blip = kid(blipFill, 'blip')
   const rid = attr(blip, 'r:embed') ?? blip?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed')
   const target = rid ? pc.rels[rid]?.target : null
   if (!target) return
   let src = await imageUrl(pc.ctx.zip, target)
   if (!src) return
-  const sr = path(pic, 'blipFill', 'srcRect')
+  const sr = kid(blipFill, 'srcRect')
   if (sr) {
     const v = (n: string) => Number(attr(sr, n) ?? 0) / 100000
     src = await cropImage(src, v('l'), v('t'), v('r'), v('b'))
@@ -468,7 +492,8 @@ function parseCxn(cx: X, pc: PartCtx, g: GroupT | null, out: SlideEl[]) {
 async function walkTree(tree: X | null, pc: PartCtx, g: GroupT | null, out: SlideEl[], order = { n: 0 }) {
   for (const c of kids(tree)) {
     switch (c.localName) {
-      case 'sp': parseSp(c, pc, g, out, order); break
+      case 'sp': await parseBlipShape(c, pc, g, out); parseSp(c, pc, g, out, order); break
+      case 'AlternateContent': await walkTree(kid(c, 'Choice') ?? kid(c, 'Fallback'), pc, g, out, order); break
       case 'pic': await parsePic(c, pc, g, out); break
       case 'cxnSp': parseCxn(c, pc, g, out); break
       case 'graphicFrame': parseTable(c, pc, g, out); break

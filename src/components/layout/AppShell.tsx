@@ -1,8 +1,11 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
 import { CommandPalette } from './CommandPalette'
 import { DropOpen } from './DropOpen'
+import { ShortcutsHelp } from './ShortcutsHelp'
+import { ToolRegistry } from '@/core/tools/registry'
+import { addRecent } from '@/workspace/recent'
 import { WorkspaceProvider } from '@/workspace/WorkspaceContext'
 import { TabBar, WorkspaceHost, isEditorRoute } from '@/workspace/WorkspaceHost'
 
@@ -20,6 +23,17 @@ function PageLoader() {
 export function AppShell() {
   const { pathname } = useLocation()
   const editor = isEditorRoute(pathname)
+  // files opened from an editor or reader through its own "Open" button join the recent list
+  useEffect(() => {
+    const tool = ToolRegistry.getByRoute(pathname)
+    if (!tool || (tool.section !== 'edit' && tool.section !== 'read')) return
+    const h = (e: Event) => {
+      const el = e.target as HTMLInputElement
+      if (el?.tagName === 'INPUT' && el.type === 'file') for (const f of [...(el.files ?? [])].slice(0, 1)) void addRecent(f, pathname)
+    }
+    document.addEventListener('change', h, true)
+    return () => document.removeEventListener('change', h, true)
+  }, [pathname])
   return (
     <WorkspaceProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-[var(--color-surface)]">
@@ -33,6 +47,7 @@ export function AppShell() {
         <WorkspaceHost visible={editor} />
         <CommandPalette />
         <DropOpen />
+        <ShortcutsHelp />
       </div>
     </WorkspaceProvider>
   )

@@ -67,7 +67,9 @@
       "docs": "Document",
       "excel": "Spreadsheet",
       "ppt": "Presentation"
-    }
+    },
+    "recent": "Recent files",
+    "recentClear": "Clear"
   },
   "tools": {
     "pdfEditor": {
@@ -1225,5 +1227,26 @@
   },
   "dropOpen": {
     "title": "Drop the file to open it"
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "close": "Close",
+    "groups": {
+      "general": "General",
+      "editing": "Editing",
+      "workspace": "Workspace"
+    },
+    "items": {
+      "help": "Show this help",
+      "palette": "Command palette",
+      "close": "Close a dialog",
+      "save": "Save",
+      "undo": "Undo",
+      "redo": "Redo",
+      "clipboard": "Copy / paste / cut",
+      "find": "Find",
+      "closeTab": "Close a tab (middle click)",
+      "dropOpen": "Open a file by drag and drop"
+    }
   }
 }

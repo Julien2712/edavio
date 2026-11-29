@@ -67,7 +67,9 @@
       "docs": "Document",
       "excel": "Tableur",
       "ppt": "Présentation"
-    }
+    },
+    "recent": "Fichiers récents",
+    "recentClear": "Effacer"
   },
   "tools": {
     "pdfEditor": {
@@ -1225,5 +1227,26 @@
   },
   "dropOpen": {
     "title": "Déposez le fichier pour l'ouvrir"
+  },
+  "shortcuts": {
+    "title": "Raccourcis clavier",
+    "close": "Fermer",
+    "groups": {
+      "general": "Général",
+      "editing": "Édition",
+      "workspace": "Espace de travail"
+    },
+    "items": {
+      "help": "Afficher cette aide",
+      "palette": "Palette de commandes",
+      "close": "Fermer une fenêtre",
+      "save": "Enregistrer",
+      "undo": "Annuler",
+      "redo": "Rétablir",
+      "clipboard": "Copier / coller / couper",
+      "find": "Rechercher",
+      "closeTab": "Fermer un onglet (clic molette)",
+      "dropOpen": "Ouvrir un fichier par glisser-déposer"
+    }
   }
 }

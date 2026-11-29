@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
+import { addRecent } from './recent'
 import { KIND_ROUTE, PROJECT_EXT, downloadFile, projectBlob, readProject, type ProjectFile } from './project'
 
 export interface TabInit {
@@ -69,6 +70,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const open = useCallback((route: string, init: TabInit | null = null) => {
+    if (init?.file) void addRecent(init.file, route)
     const id = `tab-${++counter}`
     setTabsSync([...tabsRef.current, { id, route, title: '', hasContent: false, init, origin: init?.newBlank ? 'create' : 'edit' }])
     setActive(id)

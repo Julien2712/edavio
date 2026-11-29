@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react'
-import { Upload } from 'lucide-react'
+import { FileText, Upload, X } from 'lucide-react'
+import { fmtSize } from '../shared/util'
 import { cn } from '@/lib/utils'
 
 export function DropZone({ accept, re, multiple, onFiles, label, hint, compact }: { accept: string; re: RegExp; multiple?: boolean; onFiles: (f: File[]) => void; label: string; hint?: string; compact?: boolean }) {
@@ -32,3 +33,18 @@ export function Chip({ active, onClick, children }: { active: boolean; onClick: 
   return <button type="button" onClick={onClick} className={cn('rounded-lg border px-3 py-1.5 text-sm', active ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]' : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]')}>{children}</button>
 }
 
+
+/** List of queued files (batch mode) with per-file removal. */
+export function FileList({ files, onRemove, disabled }: { files: File[]; onRemove: (i: number) => void; disabled?: boolean }) {
+  return (
+    <ul className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] text-sm">
+      {files.map((f, i) => (
+        <li key={`${f.name}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
+          <FileText className="size-4 text-[var(--color-text-tertiary)]" aria-hidden /><span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
+          <span className="text-xs text-[var(--color-text-tertiary)]">{fmtSize(f.size)}</span>
+          {!disabled && <button type="button" aria-label="Remove" className="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]" onClick={() => onRemove(i)}><X className="size-4" /></button>}
+        </li>
+      ))}
+    </ul>
+  )
+}
