@@ -81,13 +81,13 @@ export default function HomePage() {
     <div className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
       {/* Hero: one line of text, then the two things people do first */}
       <section className="pt-10 pb-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="flex flex-col gap-5">
           <div>
             <h1 className="text-3xl font-semibold tracking-tight text-[var(--color-text-primary)] sm:text-4xl">{tx('home.title')}</h1>
             <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-[var(--color-text-secondary)]"><Lock className="size-3.5" aria-hidden />{tx('home.privacyNote')}</p>
           </div>
           <button type="button" onClick={() => window.dispatchEvent(new Event('edavio:palette'))}
-            className="flex h-11 w-full items-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-left text-sm text-[var(--color-text-tertiary)] shadow-sm transition-colors hover:border-[var(--color-text-tertiary)] sm:w-80">
+            className="flex h-12 w-full items-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-left text-sm text-[var(--color-text-tertiary)] shadow-sm transition-colors hover:border-[var(--color-text-tertiary)]">
             <Search className="size-4" aria-hidden /><span className="flex-1">{tx('home.search')}</span><kbd className="rounded border border-[var(--color-border)] px-1.5 text-[11px]">Ctrl K</kbd>
           </button>
         </div>
