@@ -63,10 +63,10 @@ export function ChartView({ def, data, zoom, selected, onSelect, onChange, onDel
         const large = a1 - a0 > Math.PI ? 1 : 0
         const d = vals.length === 1 ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} Z` : `M ${cx} ${cy} L ${cx + R * Math.cos(a0)} ${cy + R * Math.sin(a0)} A ${R} ${R} 0 ${large} 1 ${cx + R * Math.cos(a1)} ${cy + R * Math.sin(a1)} Z`
         a0 = a1
-        return <path key={i} d={d} fill={COLORS[i % COLORS.length]} stroke="#fff" strokeWidth={1} />
+        return <path key={i} d={d} fill={COLORS[i % COLORS.length]} stroke="var(--xl-bg)" strokeWidth={1} />
       })}
       {data.labels.slice(0, 10).map((l, i) => (
-        <g key={i} transform={`translate(${W - 92} ${padT + i * 15})`}><rect width={9} height={9} fill={COLORS[i % COLORS.length]} /><text x={13} y={9} fontSize={10} fill="#334155">{l.slice(0, 12)}</text></g>
+        <g key={i} transform={`translate(${W - 92} ${padT + i * 15})`}><rect width={9} height={9} fill={COLORS[i % COLORS.length]} /><text x={13} y={9} fontSize={10} fill="var(--xl-text-2)">{l.slice(0, 12)}</text></g>
       ))}
     </>
   } else if (def.kind === 'bar') {
@@ -74,16 +74,16 @@ export function ChartView({ def, data, zoom, selected, onSelect, onChange, onDel
     const bandH = ph / Math.max(1, n), k = data.series.length || 1
     const x = (v: number) => padL + ((v - min) / span) * pw
     body = <>
-      {ticks.map((t, i) => <g key={i}><line x1={x(t)} x2={x(t)} y1={padT} y2={padT + ph} stroke="#e2e8f0" /><text x={x(t)} y={H - padB + 14} fontSize={10} textAnchor="middle" fill="#64748b">{fmt(t)}</text></g>)}
-      {data.labels.map((l, i) => <text key={i} x={padL - 4} y={padT + bandH * i + bandH / 2 + 3} fontSize={10} textAnchor="end" fill="#334155">{l.slice(0, 8)}</text>)}
+      {ticks.map((t, i) => <g key={i}><line x1={x(t)} x2={x(t)} y1={padT} y2={padT + ph} stroke="var(--xl-grid)" /><text x={x(t)} y={H - padB + 14} fontSize={10} textAnchor="middle" fill="var(--xl-muted)">{fmt(t)}</text></g>)}
+      {data.labels.map((l, i) => <text key={i} x={padL - 4} y={padT + bandH * i + bandH / 2 + 3} fontSize={10} textAnchor="end" fill="var(--xl-text-2)">{l.slice(0, 8)}</text>)}
       {data.series.map((s, si) => s.values.map((v, i) => <rect key={`${si}-${i}`} x={Math.min(x(0), x(v))} y={padT + bandH * i + (bandH * 0.15) + (si * bandH * 0.7) / k} width={Math.abs(x(v) - x(0))} height={(bandH * 0.7) / k} fill={COLORS[si % COLORS.length]} />))}
     </>
   } else {
     const bandW = pw / Math.max(1, n)
     const xc = (i: number) => padL + bandW * i + bandW / 2
     body = <>
-      {ticks.map((t, i) => <g key={i}><line x1={padL} x2={padL + pw} y1={y(t)} y2={y(t)} stroke="#e2e8f0" /><text x={padL - 4} y={y(t) + 3} fontSize={10} textAnchor="end" fill="#64748b">{fmt(t)}</text></g>)}
-      {data.labels.map((l, i) => <text key={i} x={xc(i)} y={H - padB + 14} fontSize={10} textAnchor="middle" fill="#334155">{l.slice(0, Math.max(3, Math.floor(bandW / 6)))}</text>)}
+      {ticks.map((t, i) => <g key={i}><line x1={padL} x2={padL + pw} y1={y(t)} y2={y(t)} stroke="var(--xl-grid)" /><text x={padL - 4} y={y(t) + 3} fontSize={10} textAnchor="end" fill="var(--xl-muted)">{fmt(t)}</text></g>)}
+      {data.labels.map((l, i) => <text key={i} x={xc(i)} y={H - padB + 14} fontSize={10} textAnchor="middle" fill="var(--xl-text-2)">{l.slice(0, Math.max(3, Math.floor(bandW / 6)))}</text>)}
       {def.kind === 'column'
         ? data.series.map((s, si) => s.values.map((v, i) => { const k = data.series.length; const bw = (bandW * 0.7) / k; return <rect key={`${si}-${i}`} x={padL + bandW * i + bandW * 0.15 + si * bw} y={Math.min(y(v), y(0))} width={bw} height={Math.abs(y(v) - y(0))} fill={COLORS[si % COLORS.length]} /> }))
         : data.series.map((s, si) => <g key={si}><polyline fill="none" stroke={COLORS[si % COLORS.length]} strokeWidth={2} points={s.values.map((v, i) => `${xc(i)},${y(v)}`).join(' ')} />{s.values.map((v, i) => <circle key={i} cx={xc(i)} cy={y(v)} r={3} fill={COLORS[si % COLORS.length]} />)}</g>)}
@@ -93,13 +93,13 @@ export function ChartView({ def, data, zoom, selected, onSelect, onChange, onDel
 
   return (
     <div data-chart onPointerDown={(e) => { e.stopPropagation(); onSelect() }} onDoubleClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}
-      className="absolute z-[12] select-none rounded-md border bg-white shadow-lg" style={{ left: def.x * zoom, top: def.y * zoom, width: W * zoom, height: H * zoom, borderColor: selected ? '#059669' : '#cbd5e1' }}>
+      className="absolute z-[12] select-none rounded-md border bg-[var(--xl-bg)] text-[var(--xl-text)] shadow-lg" style={{ left: def.x * zoom, top: def.y * zoom, width: W * zoom, height: H * zoom, borderColor: selected ? '#059669' : 'var(--xl-head-border)' }}>
       <div style={{ width: W, height: H, transform: `scale(${zoom})`, transformOrigin: 'top left' }}>
         <div onPointerDown={down('move')} onPointerMove={move} onPointerUp={up} className="absolute left-0 top-0 flex h-7 w-full cursor-move items-center justify-center text-xs font-semibold text-slate-700">{def.title}</div>
         <svg width={W} height={H} className="pointer-events-none absolute left-0 top-0">
-          {def.kind !== 'pie' && <line x1={padL} x2={padL} y1={padT} y2={padT + ph} stroke="#94a3b8" />}
+          {def.kind !== 'pie' && <line x1={padL} x2={padL} y1={padT} y2={padT + ph} stroke="var(--xl-muted)" />}
           {body}
-          {legend && data.series.map((s, i) => <g key={i} transform={`translate(${padL + i * 80} ${H - 10})`}><rect y={-8} width={9} height={9} fill={COLORS[i % COLORS.length]} /><text x={13} fontSize={10} fill="#334155">{s.name.slice(0, 10)}</text></g>)}
+          {legend && data.series.map((s, i) => <g key={i} transform={`translate(${padL + i * 80} ${H - 10})`}><rect y={-8} width={9} height={9} fill={COLORS[i % COLORS.length]} /><text x={13} fontSize={10} fill="var(--xl-text-2)">{s.name.slice(0, 10)}</text></g>)}
         </svg>
         {selected && <button type="button" aria-label="Delete chart" onPointerDown={(e) => e.stopPropagation()} onClick={onDelete} className="absolute right-1 top-1 rounded p-0.5 text-slate-500 hover:bg-slate-100"><X size={13} /></button>}
         <div onPointerDown={down('size')} onPointerMove={move} onPointerUp={up} className="absolute bottom-0 right-0 size-3 cursor-nwse-resize rounded-tl bg-emerald-600" />

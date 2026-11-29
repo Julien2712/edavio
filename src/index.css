@@ -329,3 +329,43 @@ textarea,
 .doc-read h1{font-size:1.8em;font-weight:700;margin:.8em 0 .4em}.doc-read h2{font-size:1.4em;font-weight:700;margin:.8em 0 .4em}.doc-read h3{font-size:1.15em;font-weight:600;margin:.8em 0 .3em}
 .doc-read p{margin:.6em 0;line-height:1.65}.doc-read ul{list-style:disc;padding-left:1.6em}.doc-read ol{list-style:decimal;padding-left:1.6em}
 .doc-read table{border-collapse:collapse;margin:1em 0}.doc-read td,.doc-read th{border:1px solid #9994;padding:.3em .6em}.doc-read img{max-width:100%}.doc-read blockquote{border-left:3px solid #9996;padding-left:1em;opacity:.8}.doc-read code,.doc-read pre{font-family:ui-monospace,monospace}
+
+/* Spreadsheet grid palette (light by default, dark with the theme) */
+[data-xl-root] {
+  --xl-bg: #ffffff;
+  --xl-text: #111827;
+  --xl-text-2: #334155;
+  --xl-muted: #64748b;
+  --xl-grid: #e2e8f0;
+  --xl-head-bg: #f1f5f9;
+  --xl-head-text: #475569;
+  --xl-head-border: #cbd5e1;
+  --xl-sel-bg: #d1fae5;
+  --xl-sel-text: #065f46;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-xl-root] {
+    --xl-bg: #16191f;
+    --xl-text: #e5e7eb;
+    --xl-text-2: #cbd5e1;
+    --xl-muted: #94a3b8;
+    --xl-grid: #2b3038;
+    --xl-head-bg: #1d2128;
+    --xl-head-text: #9ca3af;
+    --xl-head-border: #343a45;
+    --xl-sel-bg: #064e3b;
+    --xl-sel-text: #a7f3d0;
+  }
+}
+:root[data-theme="dark"] [data-xl-root] {
+  --xl-bg: #16191f;
+  --xl-text: #e5e7eb;
+  --xl-text-2: #cbd5e1;
+  --xl-muted: #94a3b8;
+  --xl-grid: #2b3038;
+  --xl-head-bg: #1d2128;
+  --xl-head-text: #9ca3af;
+  --xl-head-border: #343a45;
+  --xl-sel-bg: #064e3b;
+  --xl-sel-text: #a7f3d0;
+}

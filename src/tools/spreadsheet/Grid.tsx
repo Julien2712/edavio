@@ -332,7 +332,7 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
       const nextEmpty = !s?.wrap && h === 'left' && typeof val === 'string' && (sheet.cells[key(r, x1 + 1)]?.v ?? '') === '' && !mergeAt(sheet, r, x1 + 1)
       const justify = h === 'left' ? 'flex-start' : h === 'right' ? 'flex-end' : 'center'
       const align = s?.v === 'top' ? 'flex-start' : s?.v === 'middle' ? 'center' : 'flex-end'
-      const bg = cf?.bg ?? s?.bg ?? (frozenC || frozenR ? '#ffffff' : undefined)
+      const bg = cf?.bg ?? s?.bg ?? (frozenC || frozenR ? 'var(--xl-bg)' : undefined)
       cells.push(
         <div
           key={`${r},${c}`}
@@ -340,8 +340,8 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
           style={{
             position: 'absolute', left, top, width, height, boxSizing: 'border-box',
             background: bg,
-            borderRight: bcss(s?.br) ?? (sheet.showGrid ? '1px solid #e2e8f0' : undefined),
-            borderBottom: bcss(s?.bb) ?? (sheet.showGrid ? '1px solid #e2e8f0' : undefined),
+            borderRight: bcss(s?.br) ?? (sheet.showGrid ? '1px solid var(--xl-grid)' : undefined),
+            borderBottom: bcss(s?.bb) ?? (sheet.showGrid ? '1px solid var(--xl-grid)' : undefined),
             borderTop: bcss(s?.bt), borderLeft: bcss(s?.bl),
             display: 'flex', alignItems: align, justifyContent: justify,
             padding: `0 ${fz(3)}px`, paddingLeft: fz(3) + (s?.indent ?? 0) * fz(9),
@@ -350,7 +350,7 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
             fontSize: ((s?.size ?? DEFAULT_SIZE) * 96) / 72 * zoom,
             fontWeight: cf?.bold || s?.bold ? 700 : 400, fontStyle: s?.italic ? 'italic' : undefined,
             textDecoration: [s?.underline ? 'underline' : '', s?.strike ? 'line-through' : ''].filter(Boolean).join(' ') || undefined,
-            color: cf?.color ?? s?.color ?? fmtd.color ?? '#111827',
+            color: cf?.color ?? s?.color ?? fmtd.color ?? (bg ? '#111827' : 'var(--xl-text)'),
             whiteSpace: s?.wrap ? 'pre-wrap' : 'nowrap', wordBreak: s?.wrap ? 'break-word' : undefined, lineHeight: 1.25,
             userSelect: 'none',
           }}
@@ -376,36 +376,36 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
   const primRect = rectOf(prim)
 
   return (
-    <div className="relative min-h-0 flex-1 overflow-hidden bg-white text-[#111827]" onContextMenu={(e) => { e.preventDefault(); p.onContext(e.clientX, e.clientY) }}>
+    <div className="relative min-h-0 flex-1 overflow-hidden bg-[var(--xl-bg)] text-[var(--xl-text)]" onContextMenu={(e) => { e.preventDefault(); p.onContext(e.clientX, e.clientY) }}>
       {/* corner */}
-      <div className="absolute left-0 top-0 z-20 border-b border-r border-slate-300 bg-slate-100" style={{ width: ROW_HEADER_W, height: COL_HEADER_H }}
+      <div className="absolute left-0 top-0 z-20 border-b border-r border-[var(--xl-head-border)] bg-[var(--xl-head-bg)]" style={{ width: ROW_HEADER_W, height: COL_HEADER_H }}
         onPointerDown={(e) => { if (e.button === 0) p.onSelect({ anchor: { r: 0, c: 0 }, focus: { r: sheet.rows - 1, c: sheet.cols - 1 }, extra: [] }) }}>
-        <svg viewBox="0 0 10 10" className="absolute bottom-1 right-1 size-3 text-slate-400"><path d="M10 0 L10 10 L0 10 Z" fill="currentColor" /></svg>
+        <svg viewBox="0 0 10 10" className="absolute bottom-1 right-1 size-3 text-[var(--xl-muted)]"><path d="M10 0 L10 10 L0 10 Z" fill="currentColor" /></svg>
       </div>
       {/* column headers */}
-      <div className="absolute top-0 z-10 overflow-hidden bg-slate-100" style={{ left: ROW_HEADER_W, right: 0, height: COL_HEADER_H }}>
+      <div className="absolute top-0 z-10 overflow-hidden bg-[var(--xl-head-bg)]" style={{ left: ROW_HEADER_W, right: 0, height: COL_HEADER_H }}>
         {colsVis.map((c) => {
           if (colSizes[c] === 0) return null
           const left = c < sheet.freezeC ? colOff[c]! : colOff[c]! - scroll.x
           const w = colSizes[c]! * zoom
           return (
-            <div key={c} onPointerDown={(e) => onColDown(e, c)} className={cn('absolute top-0 flex select-none items-center justify-center border-b border-r border-slate-300 text-xs font-medium', wholeCol(c) ? 'bg-emerald-600 text-white' : colSel(c) ? 'bg-emerald-100 text-emerald-800' : 'text-slate-600')} style={{ left, width: w, height: COL_HEADER_H }}>
+            <div key={c} onPointerDown={(e) => onColDown(e, c)} className={cn('absolute top-0 flex select-none items-center justify-center border-b border-r border-[var(--xl-head-border)] text-xs font-medium', wholeCol(c) ? 'bg-emerald-600 text-white' : colSel(c) ? 'bg-[var(--xl-sel-bg)] text-[var(--xl-sel-text)]' : 'text-[var(--xl-head-text)]')} style={{ left, width: w, height: COL_HEADER_H }}>
               {colName(c)}
-              <div data-resize onPointerDown={(e) => beginResize(e, 'col', c)} onDoubleClick={() => p.onAutoFit('col', c)} className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-emerald-500/50" />
+              <div data-resize onPointerDown={(e) => beginResize(e, 'col', c)} onDoubleClick={() => p.onAutoFit('col', c)} className="absolute -right-1 top-0 z-10 h-full w-2 cursor-col-resize hover:bg-[var(--xl-sel-bg)]0/50" />
             </div>
           )
         })}
       </div>
       {/* row headers */}
-      <div className="absolute left-0 z-10 overflow-hidden bg-slate-100" style={{ top: COL_HEADER_H, bottom: 0, width: ROW_HEADER_W }}>
+      <div className="absolute left-0 z-10 overflow-hidden bg-[var(--xl-head-bg)]" style={{ top: COL_HEADER_H, bottom: 0, width: ROW_HEADER_W }}>
         {rowsVis.map((r) => {
           if (rowSizes[r] === 0) return null
           const top = r < sheet.freezeR ? rowOff[r]! : rowOff[r]! - scroll.y
           const h = rowSizes[r]! * zoom
           return (
-            <div key={r} onPointerDown={(e) => onRowDown(e, r)} className={cn('absolute left-0 flex select-none items-center justify-center border-b border-r border-slate-300 text-xs font-medium', wholeRow(r) ? 'bg-emerald-600 text-white' : rowSel(r) ? 'bg-emerald-100 text-emerald-800' : 'text-slate-600')} style={{ top, height: h, width: ROW_HEADER_W }}>
+            <div key={r} onPointerDown={(e) => onRowDown(e, r)} className={cn('absolute left-0 flex select-none items-center justify-center border-b border-r border-[var(--xl-head-border)] text-xs font-medium', wholeRow(r) ? 'bg-emerald-600 text-white' : rowSel(r) ? 'bg-[var(--xl-sel-bg)] text-[var(--xl-sel-text)]' : 'text-[var(--xl-head-text)]')} style={{ top, height: h, width: ROW_HEADER_W }}>
               {r + 1}
-              <div data-resize onPointerDown={(e) => beginResize(e, 'row', r)} onDoubleClick={() => p.onAutoFit('row', r)} className="absolute -bottom-1 left-0 z-10 h-2 w-full cursor-row-resize hover:bg-emerald-500/50" />
+              <div data-resize onPointerDown={(e) => beginResize(e, 'row', r)} onDoubleClick={() => p.onAutoFit('row', r)} className="absolute -bottom-1 left-0 z-10 h-2 w-full cursor-row-resize hover:bg-[var(--xl-sel-bg)]0/50" />
             </div>
           )
         })}
@@ -439,11 +439,11 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
               onKeyDown={p.onEditKey}
               onBlur={p.onEditBlur}
               onFocus={(e) => { const l = e.currentTarget.value.length; e.currentTarget.setSelectionRange(l, l) }}
-              className="absolute z-10 resize-none overflow-hidden border-2 border-emerald-700 bg-white px-[3px] outline-none"
+              className="absolute z-10 resize-none overflow-hidden border-2 border-emerald-700 bg-[var(--xl-bg)] px-[3px] outline-none"
               style={{
                 left: edRect.left, top: edRect.top, minWidth: edRect.width, minHeight: edRect.height, fieldSizing: 'content',
                 fontFamily: `'${edStyle?.font ?? DEFAULT_FONT}', 'Segoe UI', Arial, sans-serif`, fontSize: ((edStyle?.size ?? DEFAULT_SIZE) * 96) / 72 * zoom,
-                fontWeight: edStyle?.bold ? 700 : 400, fontStyle: edStyle?.italic ? 'italic' : undefined, lineHeight: 1.25, color: '#111827', whiteSpace: 'pre',
+                fontWeight: edStyle?.bold ? 700 : 400, fontStyle: edStyle?.italic ? 'italic' : undefined, lineHeight: 1.25, color: 'var(--xl-text)', whiteSpace: 'pre',
               } as React.CSSProperties}
             />
           )}
@@ -463,7 +463,7 @@ function ValidationDrop({ rect, items, onPick }: { rect: { left: number; top: nu
   return (
     <div className="absolute z-[11]" style={{ left: rect.left + rect.width - 18, top: rect.top + 1 }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
       <button type="button" aria-label="Validation list" onClick={() => setOpen((o) => !o)} className="flex h-[18px] w-[18px] items-center justify-center rounded-sm border border-slate-400 bg-slate-100 text-[9px] text-slate-700">▼</button>
-      {open && <div role="listbox" className="absolute right-0 top-5 max-h-48 min-w-28 overflow-auto rounded border border-slate-300 bg-white py-1 text-xs shadow-lg">{items.map((it) => <button key={it} type="button" role="option" onClick={() => { setOpen(false); onPick(it) }} className="block w-full px-3 py-1 text-left hover:bg-emerald-50">{it}</button>)}</div>}
+      {open && <div role="listbox" className="absolute right-0 top-5 max-h-48 min-w-28 overflow-auto rounded border border-[var(--xl-head-border)] bg-[var(--xl-bg)] py-1 text-xs shadow-lg">{items.map((it) => <button key={it} type="button" role="option" onClick={() => { setOpen(false); onPick(it) }} className="block w-full px-3 py-1 text-left hover:bg-[var(--xl-sel-bg)]">{it}</button>)}</div>}
     </div>
   )
 }
