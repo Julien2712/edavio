@@ -807,7 +807,16 @@
     "recoverBody_one": "Un document n'a pas été fermé proprement. Voulez-vous le récupérer ?",
     "recoverBody_other": "{{count}} documents n'ont pas été fermés proprement. Voulez-vous les récupérer ?",
     "recoverRestore": "Restaurer",
-    "recoverDiscard": "Ignorer"
+    "recoverDiscard": "Ignorer",
+    "closeManyConfirm_one": "Un de ces onglets contient du travail non exporté. Fermer quand même ?",
+    "closeManyConfirm_other": "{{count}} de ces onglets contiennent du travail non exporté. Fermer quand même ?",
+    "closeOthers": "Fermer les autres onglets",
+    "closeRight": "Fermer les onglets à droite",
+    "closeAll": "Fermer tous les onglets",
+    "newTab": "Nouveau document",
+    "moveLeft": "Déplacer à gauche",
+    "moveRight": "Déplacer à droite",
+    "unsaved": "Contient du travail"
   },
   "xl": {
     "addSheet": "Ajouter une feuille",

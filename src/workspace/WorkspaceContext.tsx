@@ -21,6 +21,8 @@ export interface Tab {
   init: TabInit | null
   /** where the tab was opened from: the Create or the Edit section */
   origin: 'create' | 'edit'
+  /** identity of the opened file (name, size, date), to avoid opening the same file twice */
+  key?: string
 }
 
 type Saver = () => Promise<ProjectFile> | ProjectFile
@@ -31,6 +33,8 @@ interface Workspace {
   open: (route: string, init?: TabInit | null) => string
   activate: (id: string) => void
   requestClose: (id: string) => void
+  /** close several tabs at once (asks once if some hold work) */
+  closeMany: (ids: string[]) => void
   patch: (id: string, p: Partial<Pick<Tab, 'title' | 'hasContent'>>) => void
   registerSaver: (id: string, fn: Saver | null) => void
   clearInit: (id: string) => void
@@ -72,9 +76,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const open = useCallback((route: string, init: TabInit | null = null) => {
+    const key = init?.file ? `${init.file.name}|${init.file.size}|${init.file.lastModified}` : undefined
+    // the same file is already open: go back to it instead of duplicating the tab
+    const dup = key ? tabsRef.current.find((x) => x.key === key) : undefined
+    if (dup) { setActive(dup.id); return dup.id }
     if (init?.file) void addRecent(init.file, route)
     const id = `tab-${++counter}`
-    setTabsSync([...tabsRef.current, { id, route, title: '', hasContent: false, init, origin: init?.newBlank ? 'create' : 'edit' }])
+    const tab: Tab = { id, route, title: '', hasContent: false, init, origin: init?.newBlank ? 'create' : 'edit', key }
+    const list = tabsRef.current
+    // an empty tab of the same editor is reused (replaced in place) rather than piling up
+    const empty = init ? list.findIndex((x) => x.route === route && !x.hasContent && !x.init) : -1
+    if (empty >= 0) {
+      savers.current.delete(list[empty]!.id)
+      setTabsSync(list.map((x, i) => (i === empty ? tab : x)))
+    } else setTabsSync([...list, tab])
     setActive(id)
     return id
   }, [setTabsSync, setActive])
@@ -139,6 +154,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     else doClose(id)
   }, [doClose])
 
+  const closeMany = useCallback((ids: string[]) => {
+    const targets = tabsRef.current.filter((x) => ids.includes(x.id))
+    if (!targets.length) return
+    if (targets.some((x) => x.hasContent) && !window.confirm(t('workspace.closeManyConfirm', { count: targets.filter((x) => x.hasContent).length }))) return
+    const keep = tabsRef.current.filter((x) => !ids.includes(x.id))
+    for (const x of targets) { savers.current.delete(x.id); void dropSnapshot(x.id) }
+    setTabsSync(keep)
+    if (activeRef.current && ids.includes(activeRef.current)) {
+      const next = keep[keep.length - 1]
+      setActive(next?.id ?? null)
+      navigate(next ? next.route : '/edit')
+    }
+  }, [navigate, setActive, setTabsSync, t])
+
   const openProjectFile = useCallback(async (file: File) => {
     const project = await readProject(file)
     open(KIND_ROUTE[project.kind], { project })
@@ -184,8 +213,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<Workspace>(
-    () => ({ tabs, activeId, open, activate, requestClose, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile, tabsRef, activeRef }),
-    [tabs, activeId, open, activate, requestClose, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile],
+    () => ({ tabs, activeId, open, activate, requestClose, closeMany, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile, tabsRef, activeRef }),
+    [tabs, activeId, open, activate, requestClose, closeMany, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile],
   )
 
   const closingTab = tabs.find((x) => x.id === closing)

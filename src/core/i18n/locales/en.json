@@ -807,7 +807,16 @@
     "recoverBody_one": "A document was not closed properly. Do you want to recover it?",
     "recoverBody_other": "{{count}} documents were not closed properly. Do you want to recover them?",
     "recoverRestore": "Restore",
-    "recoverDiscard": "Discard"
+    "recoverDiscard": "Discard",
+    "closeManyConfirm_one": "One of these tabs contains unexported work. Close anyway?",
+    "closeManyConfirm_other": "{{count}} of these tabs contain unexported work. Close anyway?",
+    "closeOthers": "Close other tabs",
+    "closeRight": "Close tabs to the right",
+    "closeAll": "Close all tabs",
+    "newTab": "New document",
+    "moveLeft": "Move left",
+    "moveRight": "Move right",
+    "unsaved": "Contains work"
   },
   "xl": {
     "addSheet": "Add sheet",
