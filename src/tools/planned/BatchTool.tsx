@@ -12,7 +12,7 @@ export interface Output { id: string; label: string; group?: string }
 interface Item { id: string; file: File; status: 'wait' | 'busy' | 'done' | 'error'; progress: number; outs?: OutFile[]; error?: string }
 
 /** Shared frame of the converters: drop files, pick an output format, convert, download. */
-export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, options, run }: {
+export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, options, run, concurrency = 1 }: {
   toolId: string
   formats: string[]
   re: RegExp
@@ -22,6 +22,8 @@ export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, optio
   outputFor?: (file: File) => string[]
   options?: (out: string) => ReactNode
   run: (file: File, out: string, progress: (r: number) => void) => Promise<OutFile[]>
+  /** files converted at the same time (keep 1 for heavy engines such as ffmpeg) */
+  concurrency?: number
 }) {
   const { t } = useTranslation()
   const c = (k: string) => (t as unknown as (k: string) => string)(`convert.${k}`)
@@ -36,13 +38,17 @@ export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, optio
 
   const go = async () => {
     setRunning(true)
-    for (const it of items) {
-      if (it.status === 'done') continue
-      if (outputFor && !outputFor(it.file).includes(current)) { patch(it.id, { status: 'error', error: c('notSupported') }); continue }
-      patch(it.id, { status: 'busy', progress: 0, error: undefined })
-      try { patch(it.id, { status: 'done', progress: 1, outs: await run(it.file, current, (p) => patch(it.id, { progress: p })) }) }
-      catch (e) { console.error(e); patch(it.id, { status: 'error', error: c('error') }) }
+    const queue = items.filter((i) => i.status !== 'done')
+    const work = async () => {
+      for (let it = queue.shift(); it; it = queue.shift()) {
+        const cur = it
+        if (outputFor && !outputFor(cur.file).includes(current)) { patch(cur.id, { status: 'error', error: c('notSupported') }); continue }
+        patch(cur.id, { status: 'busy', progress: 0, error: undefined })
+        try { patch(cur.id, { status: 'done', progress: 1, outs: await run(cur.file, current, (p) => patch(cur.id, { progress: p })) }) }
+        catch (e) { console.error(e); patch(cur.id, { status: 'error', error: c('error') }) }
+      }
     }
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, queue.length)) }, work))
     setRunning(false)
   }
   const all = items.flatMap((i) => i.outs ?? [])

@@ -10,6 +10,8 @@ const PROFILE: Record<Level, { quality: number; maxPx: number }> = {
   max: { quality: 0.58, maxPx: 1400 },
 }
 
+export interface Profile { quality: number; maxPx: number }
+
 export interface CompressResult {
   blob: Blob
   name: string
@@ -32,8 +34,8 @@ function makeCanvas(w: number, h: number) {
 }
 
 /** Re-encode a decoded bitmap as JPEG/PNG/WebP at a reduced size. */
-async function reencode(bmp: ImageBitmap, type: 'image/jpeg' | 'image/png' | 'image/webp', level: Level): Promise<{ blob: Blob; w: number; h: number }> {
-  const { quality, maxPx } = PROFILE[level]
+async function reencode(bmp: ImageBitmap, type: 'image/jpeg' | 'image/png' | 'image/webp', level: Level | Profile): Promise<{ blob: Blob; w: number; h: number }> {
+  const { quality, maxPx } = typeof level === 'string' ? PROFILE[level] : level
   const k = Math.min(1, maxPx / Math.max(bmp.width, bmp.height))
   const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k))
   const c = makeCanvas(w, h)
@@ -56,7 +58,7 @@ function filtersOf(dict: PDFDict): string[] {
   return []
 }
 
-export async function compressPdf(file: File, level: Level, stripMeta: boolean, onProgress?: Progress): Promise<CompressResult> {
+export async function compressPdf(file: File, level: Level | Profile, stripMeta: boolean, onProgress?: Progress): Promise<CompressResult> {
   const before = file.size
   const bytes = new Uint8Array(await file.arrayBuffer())
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
@@ -129,6 +131,30 @@ export async function compressPdf(file: File, level: Level, stripMeta: boolean, 
   onProgress?.(1)
   const unchanged = saved.length >= before
   return { blob: new Blob([(unchanged ? bytes : saved) as BlobPart], { type: 'application/pdf' }), name: file.name.replace(/\.pdf$/i, '') + '-compressed.pdf', before, after: unchanged ? before : saved.length, unchanged }
+}
+
+/** From gentle to aggressive: used to reach a target size. */
+const LADDER: Profile[] = [
+  { quality: 0.86, maxPx: 3200 }, { quality: 0.74, maxPx: 2000 }, { quality: 0.62, maxPx: 1600 },
+  { quality: 0.5, maxPx: 1200 }, { quality: 0.4, maxPx: 1000 }, { quality: 0.3, maxPx: 800 }, { quality: 0.25, maxPx: 600 },
+]
+
+/** Tries increasingly strong settings until the PDF fits under `targetBytes` (keeps the best result otherwise). */
+export async function compressPdfToTarget(file: File, targetBytes: number, stripMeta: boolean, onProgress?: Progress): Promise<CompressResult & { reached: boolean }> {
+  let best: CompressResult | null = null
+  for (let i = 0; i < LADDER.length; i++) {
+    const r = await compressPdf(file, LADDER[i]!, stripMeta, (p) => onProgress?.((i + p) / LADDER.length))
+    if (!best || r.after < best.after) best = r
+    if (best.after <= targetBytes) return { ...best, reached: true }
+  }
+  return { ...best!, reached: best!.after <= targetBytes }
+}
+
+/** Size the PDF would have at each level (runs the compression, nothing is kept). */
+export async function estimatePdf(file: File, stripMeta: boolean): Promise<Record<Level, number>> {
+  const out = {} as Record<Level, number>
+  for (const l of ['light', 'balanced', 'max'] as Level[]) out[l] = (await compressPdf(file, l, stripMeta)).after
+  return out
 }
 
 // ── Office / OpenDocument (zip with media) ────────────────────────────────────

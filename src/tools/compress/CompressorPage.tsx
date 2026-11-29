@@ -5,7 +5,7 @@ import { Download, FileArchive, Loader2, Trash2, Upload, CheckCircle2 } from 'lu
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PlannedTool } from '../planned/PlannedTool'
-import { DOC_RE, IMG_RE, MEDIA_RE, OFFICE_RE, compressFile, compressImage, compressMedia, compressZipDocument, type CompressResult, type ImageFormat, type Level } from './compressors'
+import { DOC_RE, IMG_RE, MEDIA_RE, OFFICE_RE, compressFile, compressPdfToTarget, estimatePdf, compressImage, compressMedia, compressZipDocument, type CompressResult, type ImageFormat, type Level } from './compressors'
 
 interface Item {
   id: string
@@ -46,6 +46,9 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
   const [quality, setQuality] = useState<number | undefined>(undefined)
   const [maxPx, setMaxPx] = useState<number | undefined>(undefined)
   const [running, setRunning] = useState(false)
+  const [targetMb, setTargetMb] = useState<number | undefined>(undefined)
+  const [est, setEst] = useState<{ before: number; sizes: Record<Level, number> } | 'busy' | null>(null)
+  const [hit, setHit] = useState<Record<string, boolean>>({})
   const input = useRef<HTMLInputElement>(null)
 
   const add = (files: FileList | File[]) => {
@@ -60,7 +63,13 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
       if (it.status === 'done') continue
       patch(it.id, { status: 'busy', progress: 0 })
       try {
-        const result = await cfg.run(it.file, level, { strip, format, quality, maxPx }, (p) => patch(it.id, { progress: p }))
+        const isPdf = cfg.toolId === 'pdf-compressor' && /\.pdf$/i.test(it.file.name)
+        let result: CompressResult
+        if (isPdf && targetMb) {
+          const r = await compressPdfToTarget(it.file, targetMb * 1048576, strip, (p) => patch(it.id, { progress: p }))
+          setHit((h) => ({ ...h, [it.id]: r.reached }))
+          result = r
+        } else result = await cfg.run(it.file, level, { strip, format, quality, maxPx }, (p) => patch(it.id, { progress: p }))
         patch(it.id, { status: 'done', progress: 1, result })
       } catch (e) {
         console.error(e)
@@ -103,6 +112,21 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
             </button>
           ))}
         </div>
+        {cfg.toolId === 'pdf-compressor' && (
+          <div className="mt-4 space-y-2 text-sm text-[var(--color-text-secondary)]">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2">{c('targetSize')}
+                <input type="number" min={0.1} step={0.1} placeholder={c('auto')} value={targetMb ?? ''} onChange={(e) => setTargetMb(e.target.value ? Number(e.target.value) : undefined)} className="h-9 w-24 rounded-md border border-[var(--color-border)] bg-transparent px-2 outline-none" /> Mo
+              </label>
+              <Button size="xs" variant="secondary" disabled={!items.some((i) => /\.pdf$/i.test(i.file.name)) || est === 'busy' || running} onClick={async () => {
+                const f = items.find((i) => /\.pdf$/i.test(i.file.name))!.file
+                setEst('busy'); try { setEst({ before: f.size, sizes: await estimatePdf(f, strip) }) } catch { setEst(null) }
+              }}>{est === 'busy' ? <Loader2 className="size-3.5 animate-spin" /> : null}{c('estimate')}</Button>
+            </div>
+            {targetMb ? <p className="text-xs text-[var(--color-text-tertiary)]">{c('targetHint')}</p> : null}
+            {est && est !== 'busy' && <p className="text-xs">{(['light', 'balanced', 'max'] as Level[]).map((l) => `${c(l)} : ${fmt(est.sizes[l])}`).join(' · ')} <span className="text-[var(--color-text-tertiary)]">({c('estimateOf')} {fmt(est.before)})</span></p>}
+          </div>
+        )}
         {cfg.toolId === 'pdf-compressor' && <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-[var(--color-text-secondary)]"><input type="checkbox" checked={strip} onChange={(e) => setStrip(e.target.checked)} />{c('stripMeta')}</label>}
         {cfg.image && (
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -127,7 +151,7 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-[var(--color-text-primary)]">{i.file.name}</p>
                 <p className="text-xs text-[var(--color-text-tertiary)]">
-                  {i.status === 'done' && i.result ? (i.result.unchanged ? `${fmt(i.result.before)} · ${c('noGain')}` : `${fmt(i.result.before)} → ${fmt(i.result.after)} (−${Math.round((1 - i.result.after / i.result.before) * 100)} %)`) : i.status === 'error' ? c('error') : fmt(i.file.size)}
+                  {i.status === 'done' && i.result ? (i.result.unchanged ? `${fmt(i.result.before)} · ${c('noGain')}` : `${fmt(i.result.before)} → ${fmt(i.result.after)} (−${Math.round((1 - i.result.after / i.result.before) * 100)} %)`) : i.status === 'error' ? c('error') : fmt(i.file.size)}{i.status === 'done' && hit[i.id] === false ? ` · ${c('targetMissed')}` : ''}
                 </p>
                 {i.status === 'busy' && <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-[var(--color-border)]"><div className="h-full bg-[var(--color-accent)] transition-all" style={{ width: `${Math.round(i.progress * 100)}%` }} /></div>}
               </div>

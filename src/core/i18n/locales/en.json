@@ -1042,7 +1042,12 @@
     "quality": "Quality",
     "auto": "auto",
     "maxSide": "Longest side (px)",
-    "mediaHint": "Audio and video are re-encoded to WebM in real time: allow the duration of the media."
+    "mediaHint": "Audio and video are re-encoded to WebM in real time: allow the duration of the media.",
+    "targetSize": "Target size",
+    "estimate": "Estimate",
+    "estimateOf": "original",
+    "targetHint": "Tries stronger settings until the file fits under the target.",
+    "targetMissed": "target not reached"
   },
   "archive": {
     "create": "Create an archive",
@@ -1096,7 +1101,10 @@
     "maxHeight": "Max height",
     "bitrate": "Audio bitrate",
     "groupVideo": "Video",
-    "groupAudio": "Audio (also extracts the soundtrack of a video)"
+    "groupAudio": "Audio (also extracts the soundtrack of a video)",
+    "fps": "Frames per second",
+    "gifStart": "Start",
+    "gifDur": "Duration"
   },
   "read": {
     "drop": "Drop a file here or click to browse",

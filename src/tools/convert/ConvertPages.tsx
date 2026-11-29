@@ -6,10 +6,22 @@ import { BatchTool, type OutFile } from '../planned/BatchTool'
 import { baseName, canvasBlob, decodeImage, loadPdfJs } from '../shared/util'
 import { htmlToPdf } from './htmlToPdf'
 import { runFfmpeg } from '../shared/ffmpeg'
+import avifWasm from '@jsquash/avif/codec/enc/avif_enc.wasm?url'
 import { exportDocumentAsDocx, exportDocumentAsHtml, exportDocumentAsMarkdown, exportDocumentAsTxt, importDocumentFile } from '../document/docFormats'
 
 const useC = () => { const { t } = useTranslation(); return (k: string) => (t as unknown as (k: string) => string)(`convert.${k}`) }
 const MIME: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
+
+let avifReady: Promise<unknown> | null = null
+/** AVIF encoder (libavif compiled to WebAssembly): browsers cannot encode AVIF natively. */
+async function encodeAvif(cv: HTMLCanvasElement, quality: number): Promise<Blob> {
+  const { default: encode, init } = await import('@jsquash/avif/encode')
+  avifReady ??= init({ locateFile: () => avifWasm })
+  await avifReady
+  const data = cv.getContext('2d')!.getImageData(0, 0, cv.width, cv.height)
+  const buf = await encode(data, { quality, speed: 8, bitDepth: 8 })
+  return new Blob([buf], { type: 'image/avif' })
+}
 
 function Slider({ label, value, min, max, step = 1, onChange, suffix = '' }: { label: string; value: number; min: number; max: number; step?: number; onChange: (n: number) => void; suffix?: string }) {
   return (
@@ -29,7 +41,8 @@ export function ImageConverterPage() {
   const [maxPx, setMaxPx] = useState(0)
   return (
     <BatchTool toolId="image-converter" formats={['PNG', 'JPG', 'WEBP', 'GIF', 'BMP', 'AVIF', 'SVG']} re={/\.(jpe?g|png|webp|gif|bmp|avif|svg|ico)$/i} hint={c('imgHint')}
-      outputs={[{ id: 'png', label: 'PNG' }, { id: 'jpg', label: 'JPG' }, { id: 'webp', label: 'WebP' }, { id: 'pdf', label: 'PDF' }]}
+      outputs={[{ id: 'png', label: 'PNG' }, { id: 'jpg', label: 'JPG' }, { id: 'webp', label: 'WebP' }, { id: 'avif', label: 'AVIF' }, { id: 'pdf', label: 'PDF' }]}
+      concurrency={3}
       options={(o) => (
         <div className="space-y-3">
           {o !== 'png' && o !== 'pdf' && <Slider label={c('quality')} value={quality} min={30} max={100} onChange={setQuality} suffix=" %" />}
@@ -50,6 +63,7 @@ export function ImageConverterPage() {
           pdf.addPage([w * 0.75, h * 0.75]).drawImage(img, { x: 0, y: 0, width: w * 0.75, height: h * 0.75 })
           return [{ name: baseName(file.name) + '.pdf', blob: new Blob([(await pdf.save()) as BlobPart], { type: 'application/pdf' }) }]
         }
+        if (out === 'avif') return [{ name: `${baseName(file.name)}.avif`, blob: await encodeAvif(cv, quality) }]
         return [{ name: `${baseName(file.name)}.${out}`, blob: await canvasBlob(cv, MIME[out]!, quality / 100) }]
       }}
     />
@@ -214,6 +228,9 @@ export function MediaConverterPage() {
   const [height, setHeight] = useState(0)
   const [abr, setAbr] = useState(192)
   const [quality, setQuality] = useState<'high' | 'balanced' | 'small'>('balanced')
+  const [fps, setFps] = useState(12)
+  const [start, setStart] = useState(0)
+  const [dur, setDur] = useState(0)
   const crf = { high: 20, balanced: 26, small: 32 }[quality]
   return (
     <BatchTool toolId="media-converter" formats={['MP4', 'MKV', 'WEBM', 'MOV', 'AVI', 'MP3', 'WAV', 'OGG', 'M4A', 'FLAC']} re={/\.(mp4|mov|mkv|webm|m4v|avi|wmv|flv|mp3|wav|ogg|aac|m4a|flac|opus|wma)$/i} hint={c('mediaHint')}
@@ -225,7 +242,12 @@ export function MediaConverterPage() {
             <div className="flex items-center gap-3"><span className="w-36 shrink-0">{c('quality')}</span>{(['high', 'balanced', 'small'] as const).map((q) => <button key={q} type="button" onClick={() => setQuality(q)} className={`rounded-lg border px-3 py-1 ${quality === q ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] text-[var(--color-accent)]' : 'border-[var(--color-border)]'}`}>{c('q_' + q)}</button>)}</div>
             <Slider label={c('maxHeight')} value={height} min={0} max={2160} step={120} onChange={setHeight} suffix={height ? ' p' : ' ∞'} />
           </>)}
-          {o === 'gif' && <Slider label={c('maxHeight')} value={height || 360} min={120} max={720} step={60} onChange={setHeight} suffix=" p" />}
+          {o === 'gif' && (<>
+            <Slider label={c('maxHeight')} value={height || 360} min={120} max={720} step={60} onChange={setHeight} suffix=" p" />
+            <Slider label={c('fps')} value={fps} min={5} max={30} onChange={setFps} suffix=" i/s" />
+            <Slider label={c('gifStart')} value={start} min={0} max={300} onChange={setStart} suffix=" s" />
+            <Slider label={c('gifDur')} value={dur} min={0} max={60} onChange={setDur} suffix={dur ? ' s' : ' ∞'} />
+          </>)}
           {['mp3', 'm4a', 'ogg'].includes(o) && <Slider label={c('bitrate')} value={abr} min={64} max={320} step={32} onChange={setAbr} suffix=" kb/s" />}
         </div>
       )}
@@ -235,7 +257,7 @@ export function MediaConverterPage() {
         const args: Record<string, string[]> = {
           mp4: [...vf(height), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'],
           webm: [...vf(height), '-c:v', 'libvpx', '-b:v', '0', '-crf', String(crf + 4), '-deadline', 'realtime', '-cpu-used', '5', '-c:a', 'libvorbis', '-b:a', '128k'],
-          gif: ['-vf', `fps=12,scale=-2:${height || 360}:flags=lanczos`, '-loop', '0', '-an'],
+          gif: [...(start ? ['-ss', String(start)] : []), ...(dur ? ['-t', String(dur)] : []), '-vf', `fps=${fps},scale=-2:${height || 360}:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0', '-an'],
           mp3: ['-vn', '-c:a', 'libmp3lame', '-b:a', a],
           m4a: ['-vn', '-c:a', 'aac', '-b:a', a],
           ogg: ['-vn', '-c:a', 'libvorbis', '-b:a', a],
