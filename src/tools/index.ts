@@ -23,6 +23,11 @@ import {
   pdfOrganizer,
   pdfProtect,
   pdfOcr,
+  pdfUnlock,
+  pdfWatermark,
+  pdfNumbers,
+  pdfSign,
+  pdfCompare,
 } from './future'
 
 // Adding a new tool = create its module + register it here. Nothing else changes.
@@ -48,6 +53,11 @@ ToolRegistry.register(pdfEditor)
   .register(pdfOrganizer)
   .register(pdfProtect)
   .register(pdfOcr)
+  .register(pdfUnlock)
+  .register(pdfWatermark)
+  .register(pdfNumbers)
+  .register(pdfSign)
+  .register(pdfCompare)
   .register(videoDownloader)
 
 export { ToolRegistry }

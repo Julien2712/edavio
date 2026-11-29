@@ -381,6 +381,26 @@
     "pdfOcr": {
       "name": "OCR (PDF scanné)",
       "description": "Reconnaître le texte d'un PDF scanné pour le rendre cherchable."
+    },
+    "pdfUnlock": {
+      "name": "Déverrouiller un PDF",
+      "description": "Retirer le mot de passe d'un PDF dont vous le connaissez."
+    },
+    "pdfWatermark": {
+      "name": "Filigrane",
+      "description": "Ajouter un texte en filigrane sur toutes les pages."
+    },
+    "pdfNumbers": {
+      "name": "Numéros de page",
+      "description": "Numéroter les pages d'un PDF."
+    },
+    "pdfSign": {
+      "name": "Signer un PDF",
+      "description": "Ajouter une signature dessinée ou saisie."
+    },
+    "pdfCompare": {
+      "name": "Comparer deux PDF",
+      "description": "Voir page par page ce qui a changé entre deux versions."
     }
   },
   "notFound": {
@@ -1216,6 +1236,61 @@
       "done": "PDF cherchable téléchargé",
       "words": "mots",
       "error": "L'OCR a échoué."
+    },
+    "unlock": {
+      "drop": "Déposez des PDF protégés ici ou cliquez",
+      "password": "Mot de passe",
+      "pw": "Mot de passe du PDF",
+      "note": "Fonctionne uniquement si vous connaissez le mot de passe. Tout reste sur votre ordinateur.",
+      "run": "Déverrouiller et télécharger",
+      "done": "PDF déverrouillé téléchargé.",
+      "wrong": "Mot de passe incorrect.",
+      "error": "Impossible de déverrouiller ce PDF."
+    },
+    "stamp": {
+      "drop": "Déposez des PDF ici ou cliquez pour parcourir",
+      "watermark": "Filigrane",
+      "text": "Texte du filigrane",
+      "size": "Taille",
+      "opacity": "Opacité",
+      "angle": "Angle",
+      "color": "Couleur",
+      "numbers": "Numérotation",
+      "start": "Premier numéro",
+      "position": "Position",
+      "skipFirst": "Ne pas numéroter la première page",
+      "signature": "Signature",
+      "draw": "Dessiner",
+      "type": "Saisir",
+      "typePh": "Votre nom",
+      "clear": "Effacer",
+      "pages": "Pages",
+      "first": "Première",
+      "last": "Dernière",
+      "all": "Toutes",
+      "signNote": "Image apposée sur le PDF : ce n'est pas une signature électronique certifiée.",
+      "drawFirst": "Dessinez d'abord votre signature.",
+      "run": "Appliquer et télécharger",
+      "done": "PDF téléchargé.",
+      "error": "Le traitement a échoué."
+    },
+    "compare": {
+      "drop": "Déposer un PDF",
+      "original": "Version d'origine",
+      "modified": "Version modifiée",
+      "change": "Changer",
+      "run": "Comparer",
+      "loading": "Chargement…",
+      "page": "Page",
+      "cancel": "Annuler",
+      "pagesChanged": "pages modifiées",
+      "error": "Comparaison impossible.",
+      "overlay": "Différences",
+      "side": "Côte à côte",
+      "onlyChanged": "Seulement les pages modifiées",
+      "identical": "Aucune différence visible.",
+      "addedPage": "page ajoutée",
+      "removedPage": "page supprimée"
     }
   },
   "palette": {

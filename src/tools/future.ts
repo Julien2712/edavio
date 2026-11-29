@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Download as DownloadIcon, LayoutGrid, Lock as LockIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2 } from 'lucide-react'
+import { Download as DownloadIcon, GitCompare, Hash, LockOpen, PenLine, Stamp, LayoutGrid, Lock as LockIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2 } from 'lucide-react'
 import type { ToolModule } from '@/core/tools/types'
 
 /** Placeholders so the shell already shows the platform roadmap. */
@@ -270,4 +270,74 @@ export const pdfOcr: ToolModule = {
   acceptedMimeTypes: ['application/pdf'],
   status: 'available',
   component: lazy(() => import('./pdftools/PdfOcr')),
+}
+
+export const pdfUnlock: ToolModule = {
+  id: 'pdf-unlock',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfUnlock.name',
+  descriptionKey: 'tools.pdfUnlock.description',
+  icon: LockOpen,
+  route: '/pdf-tools/unlock',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfUnlock')),
+}
+
+export const pdfWatermark: ToolModule = {
+  id: 'pdf-watermark',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfWatermark.name',
+  descriptionKey: 'tools.pdfWatermark.description',
+  icon: Stamp,
+  route: '/pdf-tools/watermark',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfStamp').then((m) => ({ default: m.PdfWatermarkPage }))),
+}
+
+export const pdfNumbers: ToolModule = {
+  id: 'pdf-numbers',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfNumbers.name',
+  descriptionKey: 'tools.pdfNumbers.description',
+  icon: Hash,
+  route: '/pdf-tools/numbers',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfStamp').then((m) => ({ default: m.PdfNumbersPage }))),
+}
+
+export const pdfSign: ToolModule = {
+  id: 'pdf-sign',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfSign.name',
+  descriptionKey: 'tools.pdfSign.description',
+  icon: PenLine,
+  route: '/pdf-tools/sign',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfStamp').then((m) => ({ default: m.PdfSignPage }))),
+}
+
+export const pdfCompare: ToolModule = {
+  id: 'pdf-compare',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfCompare.name',
+  descriptionKey: 'tools.pdfCompare.description',
+  icon: GitCompare,
+  route: '/pdf-tools/compare',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfCompare')),
 }

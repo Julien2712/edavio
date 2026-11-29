@@ -381,6 +381,26 @@
     "pdfOcr": {
       "name": "OCR (scanned PDF)",
       "description": "Recognize the text of a scanned PDF to make it searchable."
+    },
+    "pdfUnlock": {
+      "name": "Unlock a PDF",
+      "description": "Remove the password of a PDF you know the password of."
+    },
+    "pdfWatermark": {
+      "name": "Watermark",
+      "description": "Add a text watermark on every page."
+    },
+    "pdfNumbers": {
+      "name": "Page numbers",
+      "description": "Number the pages of a PDF."
+    },
+    "pdfSign": {
+      "name": "Sign a PDF",
+      "description": "Add a drawn or typed signature."
+    },
+    "pdfCompare": {
+      "name": "Compare two PDFs",
+      "description": "See page by page what changed between two versions."
     }
   },
   "notFound": {
@@ -1216,6 +1236,61 @@
       "done": "Searchable PDF downloaded",
       "words": "words",
       "error": "OCR failed."
+    },
+    "unlock": {
+      "drop": "Drop protected PDFs here or click",
+      "password": "Password",
+      "pw": "PDF password",
+      "note": "Only works if you know the password. Everything stays on your computer.",
+      "run": "Unlock and download",
+      "done": "Unlocked PDF downloaded.",
+      "wrong": "Wrong password.",
+      "error": "This PDF could not be unlocked."
+    },
+    "stamp": {
+      "drop": "Drop PDFs here or click to browse",
+      "watermark": "Watermark",
+      "text": "Watermark text",
+      "size": "Size",
+      "opacity": "Opacity",
+      "angle": "Angle",
+      "color": "Colour",
+      "numbers": "Numbering",
+      "start": "First number",
+      "position": "Position",
+      "skipFirst": "Do not number the first page",
+      "signature": "Signature",
+      "draw": "Draw",
+      "type": "Type",
+      "typePh": "Your name",
+      "clear": "Clear",
+      "pages": "Pages",
+      "first": "First",
+      "last": "Last",
+      "all": "All",
+      "signNote": "An image placed on the PDF: this is not a certified electronic signature.",
+      "drawFirst": "Draw your signature first.",
+      "run": "Apply and download",
+      "done": "PDF downloaded.",
+      "error": "Processing failed."
+    },
+    "compare": {
+      "drop": "Drop a PDF",
+      "original": "Original version",
+      "modified": "Modified version",
+      "change": "Change",
+      "run": "Compare",
+      "loading": "Loading…",
+      "page": "Page",
+      "cancel": "Cancel",
+      "pagesChanged": "pages changed",
+      "error": "Comparison failed.",
+      "overlay": "Differences",
+      "side": "Side by side",
+      "onlyChanged": "Changed pages only",
+      "identical": "No visible difference.",
+      "addedPage": "added page",
+      "removedPage": "removed page"
     }
   },
   "palette": {
