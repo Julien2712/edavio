@@ -24,6 +24,44 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx electron-builder --publish always
+
+      # Default path: build and publish (unsigned on Windows unless SignPath is configured, see docs/code-signing.md)
+      - name: Build and publish
+        if: matrix.os != 'windows-latest' || vars.SIGNPATH_ORGANIZATION_ID == ''
+        run: npx electron-builder --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Signed Windows path: only when the SignPath repository variables are set
+      - name: Build Windows installer (not published yet)
+        if: matrix.os == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        run: npx electron-builder --win --publish never
+      - name: Upload unsigned installer
+        id: unsigned
+        if: matrix.os == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-unsigned
+          path: release/*.exe
+      - name: Sign with SignPath
+        if: matrix.os == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
+      - name: Publish signed installer and update manifest
+        if: matrix.os == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          exe=$(ls signed/*.exe | head -n 1)
+          cp "$exe" "release/$(basename "$exe")"
+          node scripts/finalize-signed.mjs release/latest.yml "release/$(basename "$exe")"
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "release/$(basename "$exe")" release/latest.yml --clobber

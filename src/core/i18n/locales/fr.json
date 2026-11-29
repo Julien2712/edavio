@@ -70,7 +70,7 @@
     },
     "recent": "Fichiers récents",
     "recentClear": "Effacer",
-    "recentSearch": "Rechercher un fichier récent"
+    "recentSearch": "Rechercher (nom ou contenu)"
   },
   "tools": {
     "pdfEditor": {
