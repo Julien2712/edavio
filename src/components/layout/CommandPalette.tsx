@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { FilePlus2, Search } from 'lucide-react'
+import { matches } from '@/workspace/shortcuts'
 import { ToolRegistry } from '@/core/tools/registry'
 import { cn } from '@/lib/utils'
 
@@ -28,7 +29,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((o) => !o); setQ(''); setIdx(0) }
+      if (matches(e, 'palette')) { e.preventDefault(); setOpen((o) => !o); setQ(''); setIdx(0) }
       else if (e.key === 'Escape') setOpen(false)
     }
     const ev = () => { setOpen(true); setQ(''); setIdx(0) }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { addRecent } from './recent'
+import { clearSnapshots, dropSnapshot, listSnapshots, saveSnapshot } from './recovery'
 import { KIND_ROUTE, PROJECT_EXT, downloadFile, projectBlob, readProject, type ProjectFile } from './project'
 
 export interface TabInit {
@@ -33,6 +34,7 @@ interface Workspace {
   patch: (id: string, p: Partial<Pick<Tab, 'title' | 'hasContent'>>) => void
   registerSaver: (id: string, fn: Saver | null) => void
   clearInit: (id: string) => void
+  moveTab: (id: string, before: string | null) => void
   saveProject: (id: string) => Promise<void>
   openProjectFile: (file: File) => Promise<void>
   tabsRef: React.MutableRefObject<Tab[]>
@@ -104,12 +106,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     downloadFile(projectBlob(p), `${(p.title || 'edavio').replace(/[\\/:*?"<>|]+/g, '_')}${PROJECT_EXT}`)
   }, [])
 
+  /** Drag and drop in the tab bar: put `id` before tab `before` (or last when null). */
+  const moveTab = useCallback((id: string, before: string | null) => {
+    const list = tabsRef.current
+    const tab = list.find((x) => x.id === id)
+    if (!tab || id === before) return
+    const rest = list.filter((x) => x.id !== id)
+    const at = before ? rest.findIndex((x) => x.id === before) : rest.length
+    rest.splice(at < 0 ? rest.length : at, 0, tab)
+    setTabsSync(rest)
+  }, [setTabsSync])
+
   const doClose = useCallback((id: string) => {
     const list = tabsRef.current
     const idx = list.findIndex((x) => x.id === id)
     if (idx < 0) return
     const next = list.filter((x) => x.id !== id)
     savers.current.delete(id)
+    void dropSnapshot(id)
     setTabsSync(next)
     if (activeRef.current === id) {
       const neighbour = next[Math.min(idx, next.length - 1)]
@@ -131,6 +145,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     navigate(KIND_ROUTE[project.kind])
   }, [navigate, open])
 
+  // autosave: snapshot of every open document with content, restorable after a crash or an unexpected quit
+  const [recoverable, setRecoverable] = useState<ProjectFile[]>([])
+  useEffect(() => {
+    void listSnapshots().then(setRecoverable)
+  }, [])
+  useEffect(() => {
+    const snap = async () => {
+      for (const t of tabsRef.current) {
+        const fn = savers.current.get(t.id)
+        if (!t.hasContent || !fn) continue
+        try { await saveSnapshot(t.id, await fn()) } catch { /* editor busy: next round */ }
+      }
+    }
+    const k = setInterval(() => void snap(), 20000)
+    return () => clearInterval(k)
+  }, [])
+
+  const restoreAll = useCallback(async () => {
+    const list = recoverable
+    setRecoverable([])
+    await clearSnapshots()
+    for (const project of list) open(KIND_ROUTE[project.kind], { project })
+    if (list.length) navigate(KIND_ROUTE[list[list.length - 1]!.kind])
+  }, [recoverable, navigate, open])
+  const discardAll = useCallback(() => { setRecoverable([]); void clearSnapshots() }, [])
+
   // browser / window close
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
@@ -144,8 +184,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<Workspace>(
-    () => ({ tabs, activeId, open, activate, requestClose, patch, registerSaver, clearInit, saveProject, openProjectFile, tabsRef, activeRef }),
-    [tabs, activeId, open, activate, requestClose, patch, registerSaver, clearInit, saveProject, openProjectFile],
+    () => ({ tabs, activeId, open, activate, requestClose, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile, tabsRef, activeRef }),
+    [tabs, activeId, open, activate, requestClose, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile],
   )
 
   const closingTab = tabs.find((x) => x.id === closing)
@@ -153,6 +193,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
+      {recoverable.length > 0 && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="ws-rec-title" className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">
+            <h2 id="ws-rec-title" className="text-base font-semibold text-[var(--color-text-primary)]">{t('workspace.recoverTitle')}</h2>
+            <p className="mt-2 text-sm text-[var(--color-text-secondary)]">{t('workspace.recoverBody', { count: recoverable.length })}</p>
+            <ul className="mt-3 max-h-40 list-disc space-y-0.5 overflow-auto pl-5 text-sm text-[var(--color-text-secondary)]">
+              {recoverable.map((p, i) => <li key={i}>{p.title || t('workspace.untitled')} <span className="text-xs text-[var(--color-text-tertiary)]">· {new Date(p.savedAt).toLocaleString()}</span></li>)}
+            </ul>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button variant="secondary" size="sm" onClick={discardAll}>{t('workspace.recoverDiscard')}</Button>
+              <Button size="sm" autoFocus onClick={() => void restoreAll()}>{t('workspace.recoverRestore')}</Button>
+            </div>
+          </div>
+        </div>
+      )}
       {closingTab && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4" onMouseDown={() => setClosing(null)}>
           <div role="alertdialog" aria-modal="true" aria-labelledby="ws-close-title" onMouseDown={(e) => e.stopPropagation()}

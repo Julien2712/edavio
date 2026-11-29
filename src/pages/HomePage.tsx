@@ -255,6 +255,8 @@ export default function HomePage() {
     window.addEventListener('edavio:recent', f)
     return () => window.removeEventListener('edavio:recent', f)
   }, [])
+  const [rq, setRq] = useState('')
+  const shownRecent = recent.filter((r) => r.name.toLowerCase().includes(rq.trim().toLowerCase()))
   const reopen = async (r: RecentItem) => {
     const file = await openRecent(r)
     navigate(r.route, file ? { state: { file } } : undefined)
@@ -303,10 +305,11 @@ export default function HomePage() {
         <section className="pb-12">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-xs font-medium uppercase tracking-wider text-[var(--color-text-tertiary)]">{t('home.recent')}</h2>
+            {recent.length > 4 && <input type="search" value={rq} onChange={(e) => setRq(e.target.value)} placeholder={t('home.recentSearch')} aria-label={t('home.recentSearch')} className="mx-3 h-7 min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-transparent px-2 text-xs outline-none focus:border-[var(--color-accent)]" />}
             <button type="button" onClick={() => void clearRecent()} className="text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]">{t('home.recentClear')}</button>
           </div>
           <ul className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-            {recent.map((r) => (
+            {shownRecent.map((r) => (
               <li key={r.id}>
                 <button type="button" onClick={() => void reopen(r)} className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-sm hover:bg-[var(--color-surface-raised)]">
                   <span className="truncate font-medium text-[var(--color-text-primary)]">{r.name}</span>

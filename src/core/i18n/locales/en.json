@@ -69,7 +69,8 @@
       "ppt": "Presentation"
     },
     "recent": "Recent files",
-    "recentClear": "Clear"
+    "recentClear": "Clear",
+    "recentSearch": "Search recent files"
   },
   "tools": {
     "pdfEditor": {
@@ -793,7 +794,12 @@
     "saveProject": "Export project",
     "saveProjectHint": "Saves the work in progress (editable later), not the final file",
     "openProject": "Open an .edavio project",
-    "projectError": "Invalid or corrupted project."
+    "projectError": "Invalid or corrupted project.",
+    "recoverTitle": "Restore your documents?",
+    "recoverBody_one": "A document was not closed properly. Do you want to recover it?",
+    "recoverBody_other": "{{count}} documents were not closed properly. Do you want to recover them?",
+    "recoverRestore": "Restore",
+    "recoverDiscard": "Discard"
   },
   "xl": {
     "addSheet": "Add sheet",
@@ -1332,8 +1338,15 @@
       "redo": "Redo",
       "clipboard": "Copy / paste / cut",
       "find": "Find",
-      "closeTab": "Close a tab (middle click)",
-      "dropOpen": "Open a file by drag and drop"
-    }
+      "closeTab": "Close tab",
+      "dropOpen": "Open a file by drag and drop",
+      "prevTab": "Previous tab",
+      "nextTab": "Next tab",
+      "closeTabMouse": "Close a tab (middle click)"
+    },
+    "reset": "Reset",
+    "change": "Click, then press the new combination",
+    "press": "Press keys…",
+    "customHint": "Click a shortcut to change it."
   }
 }

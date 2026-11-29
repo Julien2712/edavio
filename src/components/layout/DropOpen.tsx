@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Upload } from 'lucide-react'
 import { isEditorRoute } from '@/workspace/WorkspaceHost'
 
-const ROUTES: [RegExp, string][] = [
+export const ROUTES: [RegExp, string][] = [
   [/\.pdf$/i, '/pdf/edit'],
   [/\.(docx|html?|md|markdown|txt)$/i, '/documents/edit'],
   [/\.(xlsx|xlsm|xls|csv|tsv|ods)$/i, '/spreadsheets/edit'],

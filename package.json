@@ -121,6 +121,39 @@
         "owner": "Julien2712",
         "repo": "edavio"
       }
+    ],
+    "fileAssociations": [
+      {
+        "ext": "edavio",
+        "name": "Edavio project",
+        "description": "Edavio project",
+        "role": "Editor"
+      },
+      {
+        "ext": "pdf",
+        "name": "PDF",
+        "role": "Editor"
+      },
+      {
+        "ext": "docx",
+        "name": "Word document",
+        "role": "Editor"
+      },
+      {
+        "ext": "xlsx",
+        "name": "Excel spreadsheet",
+        "role": "Editor"
+      },
+      {
+        "ext": "pptx",
+        "name": "PowerPoint presentation",
+        "role": "Editor"
+      },
+      {
+        "ext": "csv",
+        "name": "CSV",
+        "role": "Editor"
+      }
     ]
   },
   "homepage": "https://github.com/Julien2712/edavio",

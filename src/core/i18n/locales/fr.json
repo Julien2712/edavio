@@ -69,7 +69,8 @@
       "ppt": "Présentation"
     },
     "recent": "Fichiers récents",
-    "recentClear": "Effacer"
+    "recentClear": "Effacer",
+    "recentSearch": "Rechercher un fichier récent"
   },
   "tools": {
     "pdfEditor": {
@@ -793,7 +794,12 @@
     "saveProject": "Exporter le projet",
     "saveProjectHint": "Enregistre l'état en cours (modifiable plus tard), pas le fichier final",
     "openProject": "Ouvrir un projet .edavio",
-    "projectError": "Projet invalide ou corrompu."
+    "projectError": "Projet invalide ou corrompu.",
+    "recoverTitle": "Restaurer vos documents ?",
+    "recoverBody_one": "Un document n'a pas été fermé proprement. Voulez-vous le récupérer ?",
+    "recoverBody_other": "{{count}} documents n'ont pas été fermés proprement. Voulez-vous les récupérer ?",
+    "recoverRestore": "Restaurer",
+    "recoverDiscard": "Ignorer"
   },
   "xl": {
     "addSheet": "Ajouter une feuille",
@@ -1332,8 +1338,15 @@
       "redo": "Rétablir",
       "clipboard": "Copier / coller / couper",
       "find": "Rechercher",
-      "closeTab": "Fermer un onglet (clic molette)",
-      "dropOpen": "Ouvrir un fichier par glisser-déposer"
-    }
+      "closeTab": "Fermer l'onglet",
+      "dropOpen": "Ouvrir un fichier par glisser-déposer",
+      "prevTab": "Onglet précédent",
+      "nextTab": "Onglet suivant",
+      "closeTabMouse": "Fermer un onglet (clic molette)"
+    },
+    "reset": "Rétablir",
+    "change": "Cliquer puis appuyer sur la nouvelle combinaison",
+    "press": "Appuyez…",
+    "customHint": "Cliquez sur une combinaison pour la modifier."
   }
 }

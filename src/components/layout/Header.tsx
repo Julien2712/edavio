@@ -1,3 +1,4 @@
+import { formatCombo, getBinding, useBindingVersion } from '@/workspace/shortcuts'
 import { useWorkspace } from '@/workspace/WorkspaceContext'
 import { Home, Lock, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +10,7 @@ import { LanguageSwitcher } from './LanguageSwitcher'
 import { ThemeSwitcher } from './ThemeSwitcher'
 
 export function Header() {
+  useBindingVersion()
   const ws = useWorkspace()
   const { t } = useTranslation()
   const { pathname } = useLocation()
@@ -72,9 +74,9 @@ export function Header() {
           {t('privacy.localShort')}
         </span>
 
-        <button type="button" onClick={() => window.dispatchEvent(new Event('edavio:palette'))} title="Ctrl+K" aria-label={t('palette.title')}
+        <button type="button" onClick={() => window.dispatchEvent(new Event('edavio:palette'))} title={formatCombo(getBinding('palette')).join("+")} aria-label={t('palette.title')}
           className="hidden h-8 items-center gap-2 rounded-lg border border-[var(--color-border)] px-2.5 text-xs text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)] md:inline-flex">
-          <Search className="size-3.5" aria-hidden />{t('palette.short')}<kbd className="rounded bg-[var(--color-surface-sunken)] px-1 text-[10px]">Ctrl K</kbd>
+          <Search className="size-3.5" aria-hidden />{t('palette.short')}<kbd className="rounded bg-[var(--color-surface-sunken)] px-1 text-[10px]">{formatCombo(getBinding('palette')).join(' ')}</kbd>
         </button>
         <ThemeSwitcher />
         <LanguageSwitcher />

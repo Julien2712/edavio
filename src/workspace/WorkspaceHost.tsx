@@ -41,13 +41,13 @@ export function TabBar() {
   const navigate = useNavigate()
   if (!ws.tabs.length) return null
   return (
-    <div role="tablist" aria-label={t('workspace.tabs')} className="flex h-9 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-[var(--color-border)] bg-[var(--color-surface-sunken)] px-2">
+    <div role="tablist" aria-label={t('workspace.tabs')} onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-edavio-tab')) e.preventDefault() }} onDrop={(e) => { const id = e.dataTransfer.getData('application/x-edavio-tab'); if (id && e.target === e.currentTarget) ws.moveTab(id, null) }} className="flex h-9 shrink-0 items-end gap-0.5 overflow-x-auto border-b border-[var(--color-border)] bg-[var(--color-surface-sunken)] px-2">
       {ws.tabs.map((tab) => {
         const tool = ToolRegistry.getByRoute(tab.route)
         const Icon = tool?.icon
         const active = tab.id === ws.activeId
         return (
-          <div key={tab.id} role="tab" aria-selected={active} onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); ws.requestClose(tab.id) } }}
+          <div key={tab.id} role="tab" aria-selected={active} draggable onDragStart={(e) => { e.dataTransfer.setData('application/x-edavio-tab', tab.id); e.dataTransfer.effectAllowed = 'move' }} onDragOver={(e) => { if (e.dataTransfer.types.includes('application/x-edavio-tab')) e.preventDefault() }} onDrop={(e) => { const id = e.dataTransfer.getData('application/x-edavio-tab'); if (id) { e.preventDefault(); ws.moveTab(id, tab.id) } }} onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }} onAuxClick={(e) => { if (e.button === 1) { e.preventDefault(); ws.requestClose(tab.id) } }}
             className={cn('group flex h-8 max-w-[220px] shrink-0 items-center gap-1.5 rounded-t-lg border border-b-0 pl-3 pr-1 text-xs',
               active ? 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)]' : 'border-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-raised)]')}>
             <button type="button" className="flex min-w-0 items-center gap-1.5 py-1" onClick={() => { ws.activate(tab.id); navigate(tab.route) }}>

@@ -2,6 +2,14 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('edavio', {
+  files: {
+    pending: () => ipcRenderer.invoke('files:pending'),
+    onOpen: (cb) => {
+      const fn = (_e, items) => cb(items)
+      ipcRenderer.on('files:open', fn)
+      return () => ipcRenderer.removeListener('files:open', fn)
+    },
+  },
   ytdlp: {
     status: () => ipcRenderer.invoke('ytdlp:status'),
     install: () => ipcRenderer.invoke('ytdlp:install'),

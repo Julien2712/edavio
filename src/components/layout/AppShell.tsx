@@ -3,6 +3,8 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
 import { CommandPalette } from './CommandPalette'
 import { DropOpen } from './DropOpen'
+import { ExternalOpen } from './ExternalOpen'
+import { GlobalShortcuts } from './GlobalShortcuts'
 import { ShortcutsHelp } from './ShortcutsHelp'
 import { ToolRegistry } from '@/core/tools/registry'
 import { addRecent } from '@/workspace/recent'
@@ -47,6 +49,8 @@ export function AppShell() {
         <WorkspaceHost visible={editor} />
         <CommandPalette />
         <DropOpen />
+        <ExternalOpen />
+        <GlobalShortcuts />
         <ShortcutsHelp />
       </div>
     </WorkspaceProvider>
