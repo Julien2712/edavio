@@ -8,7 +8,7 @@ export default function NotFoundPage() {
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-4 py-24 text-center">
       {/* Big 404 */}
-      <p className="select-none text-8xl font-bold tracking-tighter text-[var(--color-border)] sm:text-9xl">
+      <p aria-hidden className="select-none text-8xl font-bold tracking-tighter text-[var(--color-border)] sm:text-9xl">
         404
       </p>
       <h1 className="mt-6 text-2xl font-semibold text-[var(--color-text-primary)]">

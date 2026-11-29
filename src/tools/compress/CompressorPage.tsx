@@ -100,7 +100,7 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
         <p className="text-sm font-medium text-[var(--color-text-primary)]">{c('drop')}</p>
         <p className="text-xs text-[var(--color-text-tertiary)]">{cfg.hint}</p>
       </div>
-      <input ref={input} type="file" multiple accept={cfg.formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
+      <input ref={input} aria-label="Select files" type="file" multiple accept={cfg.formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
 
       <div className="mt-6 rounded-xl border border-[var(--color-border)] p-5">
         <h2 className="mb-3 text-xs font-medium uppercase tracking-widest text-[var(--color-text-tertiary)]">{c('level')}</h2>

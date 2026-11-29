@@ -900,7 +900,7 @@ export default function PresentationEditorPage() {
           {s('newBlank')}
         </Button>
         {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-        <input ref={fileInput} type="file" accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
+        <input ref={fileInput} type="file" aria-label="Open file" accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
       </div>
     )
@@ -978,11 +978,11 @@ export default function PresentationEditorPage() {
         <Button variant="secondary" size="sm" onClick={() => void doRaster('pdf')} disabled={busy} title={s('exportPdfHint')}>PDF</Button>
         <Button variant="secondary" size="sm" onClick={() => void doRaster('png')} disabled={busy} title={s('exportPngHint')}>PNG</Button>
         <Button size="sm" onClick={() => void doExport()} disabled={busy} className="gap-1.5"><Download className="size-4" />{busy ? s('exporting') : s('export')}</Button>
-        <input ref={fileInput} type="file" accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
+        <input ref={fileInput} type="file" aria-label="Open file" accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
-        <input ref={imgInput} type="file" accept="image/*" className="sr-only" tabIndex={-1}
+        <input ref={imgInput} type="file" aria-label="Open file" accept="image/*" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImage(f) }} />
-        <input ref={bgInput} type="file" accept="image/*" className="sr-only" tabIndex={-1}
+        <input ref={bgInput} type="file" aria-label="Open file" accept="image/*" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void setBgImage(f) }} />
       </div>
 

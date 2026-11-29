@@ -15,7 +15,7 @@ export function DropZone({ accept, re, multiple, onFiles, label, hint, compact }
         <p className="text-sm font-medium text-[var(--color-text-primary)]">{label}</p>
         {hint && <p className="text-xs text-[var(--color-text-tertiary)]">{hint}</p>}
       </div>
-      <input ref={input} type="file" multiple={multiple} accept={accept} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) take(e.target.files); e.target.value = '' }} />
+      <input ref={input} aria-label="Select files" type="file" multiple={multiple} accept={accept} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) take(e.target.files); e.target.value = '' }} />
     </>
   )
 }

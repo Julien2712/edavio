@@ -773,7 +773,7 @@ export default function SpreadsheetEditorPage() {
         </div>
         <Button variant="secondary" size="sm" onClick={blank} className="gap-2"><FilePlus2 className="size-4" />{x('newBlank')}</Button>
         {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-        <input ref={fileInput} type="file" accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
+        <input ref={fileInput} type="file" aria-label="Open file" accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
       </div>
     )
   }
@@ -814,7 +814,7 @@ export default function SpreadsheetEditorPage() {
         <Menu label={x('export')} width={200} trigger={<span className="flex items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-2.5 py-1.5 text-sm font-medium text-white"><Download className="size-4" />{busy ? x('exporting') : x('export')}</span>}>
           {(close) => <div><MenuItem onClick={() => { close(); void doExport('xlsx') }}>Excel (.xlsx)</MenuItem><MenuItem onClick={() => { close(); void doExport('csv') }}>CSV (.csv)</MenuItem></div>}
         </Menu>
-        <input ref={fileInput} type="file" accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
+        <input ref={fileInput} type="file" aria-label="Open file" accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
       </div>
 
       {/* ribbon */}

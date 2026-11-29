@@ -15,7 +15,8 @@
     "predev:web": "node scripts/copy-assets.mjs",
     "prebuild": "node scripts/copy-assets.mjs",
     "release": "npm run build && electron-builder --publish always",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",
@@ -53,6 +54,8 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",

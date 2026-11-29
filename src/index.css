@@ -42,7 +42,7 @@
   /* Text */
   --color-text-primary:   #18181b;
   --color-text-secondary: #52525b;
-  --color-text-tertiary:  #a1a1aa;
+  --color-text-tertiary:  #6b6b75;
   --color-text-disabled:  #d4d4d8;
   --color-text-on-accent: #ffffff;
 
@@ -76,7 +76,7 @@
     --color-border-subtle:  #1f1f23;
     --color-text-primary:   #fafafa;
     --color-text-secondary: #a1a1aa;
-    --color-text-tertiary:  #71717a;
+    --color-text-tertiary:  #8b8b95;
     --color-text-disabled:  #3f3f46;
     --color-accent:         var(--color-brand-400);
     --color-accent-hover:   var(--color-brand-300);
@@ -92,7 +92,7 @@
     --color-border-subtle:  #1f1f23;
     --color-text-primary:   #fafafa;
     --color-text-secondary: #a1a1aa;
-    --color-text-tertiary:  #71717a;
+    --color-text-tertiary:  #8b8b95;
     --color-text-disabled:  #3f3f46;
     --color-accent:         var(--color-brand-400);
     --color-accent-hover:   var(--color-brand-300);

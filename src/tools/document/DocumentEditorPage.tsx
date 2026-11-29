@@ -172,7 +172,7 @@ function DropZone({
 
       <input
         ref={inputRef}
-        type="file"
+        type="file" aria-label="Open file"
         accept={ACCEPTED_DOCUMENT_EXTENSIONS}
         className="sr-only"
         onChange={handleChange}
@@ -711,7 +711,7 @@ export default function DocumentEditorPage() {
 
       <input
         ref={openFileInputRef}
-        type="file"
+        type="file" aria-label="Open file"
         accept={ACCEPTED_DOCUMENT_EXTENSIONS}
         className="sr-only"
         onChange={(e) => {
@@ -722,7 +722,7 @@ export default function DocumentEditorPage() {
       />
       <input
         ref={insertImageInputRef}
-        type="file"
+        type="file" aria-label="Open file"
         accept="image/png,image/jpeg,image/webp,image/gif"
         className="sr-only"
         onChange={handleInsertImage}
