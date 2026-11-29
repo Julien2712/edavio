@@ -1215,5 +1215,15 @@
       "words": "words",
       "error": "OCR failed."
     }
+  },
+  "palette": {
+    "title": "Command palette",
+    "placeholder": "Search a tool or create a document…",
+    "none": "No results",
+    "new": "New",
+    "short": "Search"
+  },
+  "dropOpen": {
+    "title": "Drop the file to open it"
   }
 }

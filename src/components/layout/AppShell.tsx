@@ -1,6 +1,8 @@
 import { Suspense } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Header } from './Header'
+import { CommandPalette } from './CommandPalette'
+import { DropOpen } from './DropOpen'
 import { WorkspaceProvider } from '@/workspace/WorkspaceContext'
 import { TabBar, WorkspaceHost, isEditorRoute } from '@/workspace/WorkspaceHost'
 
@@ -29,6 +31,8 @@ export function AppShell() {
           </Suspense>
         </main>
         <WorkspaceHost visible={editor} />
+        <CommandPalette />
+        <DropOpen />
       </div>
     </WorkspaceProvider>
   )

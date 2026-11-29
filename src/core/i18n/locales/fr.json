@@ -1215,5 +1215,15 @@
       "words": "mots",
       "error": "L'OCR a échoué."
     }
+  },
+  "palette": {
+    "title": "Palette de commandes",
+    "placeholder": "Rechercher un outil ou créer un document…",
+    "none": "Aucun résultat",
+    "new": "Nouveau",
+    "short": "Rechercher"
+  },
+  "dropOpen": {
+    "title": "Déposez le fichier pour l'ouvrir"
   }
 }
