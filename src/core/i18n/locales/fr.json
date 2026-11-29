@@ -410,6 +410,18 @@
     "pdfCompare": {
       "name": "Comparer deux PDF",
       "description": "Voir page par page ce qui a changé entre deux versions."
+    },
+    "psdConverter": {
+      "name": "Ouvrir des fichiers PSD",
+      "description": "Fichiers Photoshop en PNG, JPG, PDF, ou une image par calque."
+    },
+    "imageTrace": {
+      "name": "Image en SVG",
+      "description": "Vectorise un PNG ou JPG en dessin vectoriel."
+    },
+    "pdfSvg": {
+      "name": "PDF en SVG",
+      "description": "Chaque page PDF en SVG avec une couche de texte sélectionnable."
     }
   },
   "notFound": {
@@ -1131,7 +1143,15 @@
     "groupAudio": "Audio (extrait aussi la bande son d'une vidéo)",
     "fps": "Images par seconde",
     "gifStart": "Début",
-    "gifDur": "Durée"
+    "gifDur": "Durée",
+    "psdHint": "PSD (Photoshop) — plusieurs fichiers possibles",
+    "psdLayers": "Calques (un PNG chacun)",
+    "traceHint": "PNG, JPG, WebP, BMP, GIF — logos et illustrations donnent les meilleurs résultats",
+    "traceColors": "Couleurs",
+    "traceBw": "Noir et blanc",
+    "traceNumColors": "Couleurs",
+    "traceDetail": "Lissage",
+    "pdfSvgHint": "PDF — un SVG par page (image de la page + texte sélectionnable, pas de tracés modifiables)"
   },
   "read": {
     "drop": "Déposez un fichier ici ou cliquez pour parcourir",

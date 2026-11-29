@@ -13,6 +13,9 @@ import {
   textReader,
   ebookReader,
   pdfImages,
+  psdConverter,
+  imageTrace,
+  pdfSvg,
   spreadsheetConverter,
   mediaConverter,
   documentConverter,
@@ -48,6 +51,9 @@ ToolRegistry.register(pdfEditor)
   .register(imageConverter)
   .register(documentConverter)
   .register(pdfImages)
+  .register(psdConverter)
+  .register(imageTrace)
+  .register(pdfSvg)
   .register(spreadsheetConverter)
   .register(mediaConverter)
   .register(pdfOrganizer)

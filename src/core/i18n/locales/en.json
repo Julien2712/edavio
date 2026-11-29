@@ -410,6 +410,18 @@
     "pdfCompare": {
       "name": "Compare two PDFs",
       "description": "See page by page what changed between two versions."
+    },
+    "psdConverter": {
+      "name": "Open PSD files",
+      "description": "Photoshop files to PNG, JPG, PDF, or one image per layer."
+    },
+    "imageTrace": {
+      "name": "Image to SVG",
+      "description": "Trace a PNG or JPG into editable vector art."
+    },
+    "pdfSvg": {
+      "name": "PDF to SVG",
+      "description": "Each PDF page as an SVG with a searchable text layer."
     }
   },
   "notFound": {
@@ -1131,7 +1143,15 @@
     "groupAudio": "Audio (also extracts the soundtrack of a video)",
     "fps": "Frames per second",
     "gifStart": "Start",
-    "gifDur": "Duration"
+    "gifDur": "Duration",
+    "psdHint": "PSD (Photoshop) — several files allowed",
+    "psdLayers": "Layers (PNG each)",
+    "traceHint": "PNG, JPG, WebP, BMP, GIF — logos and illustrations trace best",
+    "traceColors": "Colors",
+    "traceBw": "Black & white",
+    "traceNumColors": "Colors",
+    "traceDetail": "Smoothing",
+    "pdfSvgHint": "PDF — one SVG per page (page image + selectable text, not editable paths)"
   },
   "read": {
     "drop": "Drop a file here or click to browse",

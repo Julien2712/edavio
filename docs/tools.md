@@ -16,7 +16,7 @@ PDF, DOCX, XLSX/CSV, PPTX, images, text, EPUB (without DRM), CBZ.
 PDF (levels, or a **target size** in MB — use *Estimate* to see the size of each level), images, Office documents, video/audio, ZIP/TAR.GZ creation and extraction (7Z/RAR extraction only).
 
 ## Convert
-Images (JPG, PNG, WebP, AVIF), PDF ↔ images, spreadsheets, documents, audio/video. *GIF*: choose frame rate, start and duration.
+Images (JPG, PNG, WebP, AVIF), PDF ↔ images, spreadsheets, documents, audio/video. *GIF*: choose frame rate, start and duration. *Design files*: open PSD (PNG, JPG, PDF or one PNG per layer), trace an image into SVG, PDF → SVG (page image + selectable text). SVG → PNG/PDF is in the image converter.
 
 ## PDF tools
 | Tool | Notes |

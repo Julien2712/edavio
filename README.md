@@ -13,7 +13,7 @@
 | **Create / Edit** | PDF editor (text, shapes, drawing, redaction, stamps, signatures, system fonts, watermark, page numbers) · Word-style document editor (DOCX, HTML, Markdown, TXT) · Excel-style spreadsheet (formulas, charts, pivot tables, conditional formatting, validation, XLSX export with native charts) · Presentations (themes, transitions, speaker notes, presenter mode, PPTX / PDF / PNG export) · tabs and `.edavio` project files |
 | **Read** | PDF (zoom, search, dark mode), DOCX, XLSX/CSV, PPTX, images (zoom, rotate, slideshow), text/Markdown/JSON/CSV, EPUB and CBZ |
 | **Compress** | PDF, images, Office/ODF documents, video/audio, ZIP/TAR.GZ creation and extraction (also 7Z and RAR) |
-| **Convert** | Images, PDF ↔ images, spreadsheets, documents (DOCX ↔ PDF ↔ HTML ↔ Markdown), audio/video (MP4, WebM, animated GIF with optimised palette, MP3, WAV, FLAC…; images to JPG/PNG/WebP/AVIF) powered by ffmpeg compiled to WebAssembly |
+| **Convert** | Images (incl. SVG → PNG/PDF), PSD files, image → SVG tracing, PDF ↔ images and PDF → SVG, spreadsheets, documents (DOCX ↔ PDF ↔ HTML ↔ Markdown), audio/video (MP4, WebM, animated GIF with optimised palette, MP3, WAV, FLAC…; images to JPG/PNG/WebP/AVIF) powered by ffmpeg compiled to WebAssembly |
 | **PDF tools** | Merge, split, reorder, rotate pages · password protection and unlocking (known password) · watermark · page numbers · signature (drawn or typed) · side-by-side/overlay comparison of two PDFs · offline OCR (French and English) · batch mode on several files |
 | **Download** | Download a video or audio from a link (YouTube and 1000+ sites) with [yt-dlp](https://github.com/yt-dlp/yt-dlp) — desktop app only, for content you have the right to download |
 

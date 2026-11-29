@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Download as DownloadIcon, GitCompare, Hash, LockOpen, PenLine, Stamp, LayoutGrid, Lock as LockIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2 } from 'lucide-react'
+import { Download as DownloadIcon, GitCompare, Hash, LockOpen, PenLine, Stamp, LayoutGrid, Lock as LockIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2, Layers, Spline, FileCode2 } from 'lucide-react'
 import type { ToolModule } from '@/core/tools/types'
 
 /** Placeholders so the shell already shows the platform roadmap. */
@@ -186,6 +186,48 @@ export const pdfImages: ToolModule = {
   acceptedMimeTypes: [],
   status: 'available',
   component: lazy(() => import('./convert/ConvertPages').then((m) => ({ default: m.PdfImagesPage }))),
+}
+
+export const psdConverter: ToolModule = {
+  id: 'psd-converter',
+  section: 'convert',
+  category: 'conversion',
+  nameKey: 'tools.psdConverter.name',
+  descriptionKey: 'tools.psdConverter.description',
+  icon: Layers,
+  route: '/convert/psd',
+  features: [],
+  acceptedMimeTypes: [],
+  status: 'available',
+  component: lazy(() => import('./convert/VectorPages').then((m) => ({ default: m.PsdConverterPage }))),
+}
+
+export const imageTrace: ToolModule = {
+  id: 'image-trace',
+  section: 'convert',
+  category: 'conversion',
+  nameKey: 'tools.imageTrace.name',
+  descriptionKey: 'tools.imageTrace.description',
+  icon: Spline,
+  route: '/convert/vectorize',
+  features: [],
+  acceptedMimeTypes: [],
+  status: 'available',
+  component: lazy(() => import('./convert/VectorPages').then((m) => ({ default: m.ImageTracePage }))),
+}
+
+export const pdfSvg: ToolModule = {
+  id: 'pdf-svg',
+  section: 'convert',
+  category: 'conversion',
+  nameKey: 'tools.pdfSvg.name',
+  descriptionKey: 'tools.pdfSvg.description',
+  icon: FileCode2,
+  route: '/convert/pdf-svg',
+  features: [],
+  acceptedMimeTypes: [],
+  status: 'available',
+  component: lazy(() => import('./convert/VectorPages').then((m) => ({ default: m.PdfSvgPage }))),
 }
 
 export const spreadsheetConverter: ToolModule = {
