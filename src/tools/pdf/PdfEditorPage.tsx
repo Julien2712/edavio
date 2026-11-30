@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from '@/workspace/tabRouter'
 import { PDFDocument } from 'pdf-lib'
 import { TextLayer } from 'pdfjs-dist'
+import { decryptPdf } from '../shared/pdfCrypto'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import {
   AlignJustify,
@@ -27,6 +28,8 @@ import {
   Highlighter,
   ImagePlus,
   Italic,
+  KeyRound,
+  Loader2,
   Maximize2,
   MousePointer2,
   PanelLeft,
@@ -348,6 +351,9 @@ export default function PdfEditorPage() {
   const [exporting, setExporting] = useState(false)
   const [exportNotice, setExportNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [pwdFile, setPwdFile] = useState<File | null>(null)
+  const [pwdWrong, setPwdWrong] = useState(false)
+  const [pwdBusy, setPwdBusy] = useState(false)
   const [pageInput, setPageInput] = useState('1')
   const [showSidebar, setShowSidebar] = useState(true)
 
@@ -814,13 +820,36 @@ export default function PdfEditorPage() {
         pagesRef.current = entries
         setHistory([{ annotations: [], suppressions: [], pages: entries }])
         setHistoryIdx(0)
-      } catch {
-        setError(t('tools.pdfEditor.loadError'))
+      } catch (e) {
+        if ((e as { name?: string })?.name === 'PasswordException') {
+          setPwdFile(file)
+          setPwdWrong(false)
+        } else {
+          setError(t('tools.pdfEditor.loadError'))
+        }
       } finally {
         setLoading(false)
       }
     },
     [t],
+  )
+
+  const submitPassword = useCallback(
+    async (password: string) => {
+      if (!pwdFile) return
+      setPwdBusy(true)
+      try {
+        const decrypted = await decryptPdf(new Uint8Array(await pwdFile.arrayBuffer()), password)
+        const file = new File([decrypted as BlobPart], pwdFile.name, { type: 'application/pdf' })
+        setPwdFile(null)
+        await loadFile(file)
+      } catch {
+        setPwdWrong(true)
+      } finally {
+        setPwdBusy(false)
+      }
+    },
+    [pwdFile, loadFile],
   )
 
   const createBlankPdf = useCallback(async () => {
@@ -1398,6 +1427,50 @@ export default function PdfEditorPage() {
   }
 
   // ── Empty / Loading views ──────────────────────────────────────────────────
+  if (pwdFile) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center px-4">
+        <form
+          className="w-full max-w-sm space-y-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-center"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const pw = (new FormData(e.currentTarget).get('pw') as string) ?? ''
+            void submitPassword(pw)
+          }}
+        >
+          <div className="mx-auto flex size-11 items-center justify-center rounded-xl bg-[var(--color-surface-sunken)] text-[var(--color-text-tertiary)]">
+            <KeyRound className="size-5" aria-hidden />
+          </div>
+          <div>
+            <p className="font-medium text-[var(--color-text-primary)]">{t('tools.pdfEditor.password.title')}</p>
+            <p className="mt-1 truncate text-xs text-[var(--color-text-tertiary)]">{pwdFile.name}</p>
+          </div>
+          <input
+            key={pwdWrong ? 'retry' : 'first'}
+            name="pw"
+            type="password"
+            autoFocus
+            autoComplete="off"
+            aria-label={t('tools.pdfEditor.password.placeholder')}
+            placeholder={t('tools.pdfEditor.password.placeholder')}
+            className="h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-center text-sm outline-none focus:border-[var(--color-accent)]"
+          />
+          {pwdWrong && <p className="text-sm text-red-500">{t('tools.pdfEditor.password.wrong')}</p>}
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" className="h-9 flex-1" disabled={pwdBusy} onClick={() => setPwdFile(null)}>
+              {t('tools.pdfEditor.password.cancel')}
+            </Button>
+            <Button type="submit" className="h-9 flex-1" disabled={pwdBusy}>
+              {pwdBusy ? <Loader2 className="size-4 animate-spin" /> : null}
+              {t('tools.pdfEditor.password.open')}
+            </Button>
+          </div>
+          <p className="text-xs text-[var(--color-text-tertiary)]">{t('tools.pdfEditor.password.note')}</p>
+        </form>
+      </div>
+    )
+  }
+
   if (!pdf && !loading) {
     return (
       <div className="flex flex-1 flex-col">

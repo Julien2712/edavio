@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Download as DownloadIcon, GitCompare, Hash, LockOpen, PenLine, Stamp, LayoutGrid, Lock as LockIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2, Layers, Spline, FileCode2 } from 'lucide-react'
+import { Download as DownloadIcon, GitCompare, Hash, LockOpen, PenLine, Stamp, LayoutGrid, Lock as LockIcon, BookOpen, BookText, FileArchive, FileCode, FileImage, FileOutput, Files, Film, Image, Images, Minimize2, Music, ScanText, Table2, Layers, Spline, FileCode2, MapPinOff, QrCode, Crop, Replace, EyeOff, ListChecks } from 'lucide-react'
 import type { ToolModule } from '@/core/tools/types'
 
 /** Placeholders so the shell already shows the platform roadmap. */
@@ -228,6 +228,90 @@ export const pdfSvg: ToolModule = {
   acceptedMimeTypes: [],
   status: 'available',
   component: lazy(() => import('./convert/VectorPages').then((m) => ({ default: m.PdfSvgPage }))),
+}
+
+export const exifViewer: ToolModule = {
+  id: 'exif-viewer',
+  section: 'convert',
+  category: 'conversion',
+  nameKey: 'tools.exifViewer.name',
+  descriptionKey: 'tools.exifViewer.description',
+  icon: MapPinOff,
+  route: '/convert/exif',
+  features: [],
+  acceptedMimeTypes: [],
+  status: 'available',
+  component: lazy(() => import('./convert/ExifTool')),
+}
+
+export const qrTool: ToolModule = {
+  id: 'qr-tool',
+  section: 'convert',
+  category: 'conversion',
+  nameKey: 'tools.qrTool.name',
+  descriptionKey: 'tools.qrTool.description',
+  icon: QrCode,
+  route: '/convert/qr',
+  features: [],
+  acceptedMimeTypes: [],
+  status: 'available',
+  component: lazy(() => import('./convert/QrTool')),
+}
+
+export const imageResize: ToolModule = {
+  id: 'image-resize',
+  section: 'convert',
+  category: 'conversion',
+  nameKey: 'tools.imageResize.name',
+  descriptionKey: 'tools.imageResize.description',
+  icon: Crop,
+  route: '/convert/resize',
+  features: [],
+  acceptedMimeTypes: [],
+  status: 'available',
+  component: lazy(() => import('./convert/ImageResize').then((m) => ({ default: m.ImageResizePage }))),
+}
+
+export const findReplace: ToolModule = {
+  id: 'find-replace',
+  section: 'convert',
+  category: 'documents',
+  nameKey: 'tools.findReplace.name',
+  descriptionKey: 'tools.findReplace.description',
+  icon: Replace,
+  route: '/convert/find-replace',
+  features: [],
+  acceptedMimeTypes: [],
+  status: 'available',
+  component: lazy(() => import('./document/FindReplace')),
+}
+
+export const pdfRedact: ToolModule = {
+  id: 'pdf-redact',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfRedact.name',
+  descriptionKey: 'tools.pdfRedact.description',
+  icon: EyeOff,
+  route: '/pdf-tools/redact',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfRedact')),
+}
+
+export const pdfForm: ToolModule = {
+  id: 'pdf-form',
+  section: 'pdf',
+  category: 'pdf',
+  nameKey: 'tools.pdfForm.name',
+  descriptionKey: 'tools.pdfForm.description',
+  icon: ListChecks,
+  route: '/pdf-tools/form',
+  features: [],
+  acceptedMimeTypes: ['application/pdf'],
+  status: 'available',
+  component: lazy(() => import('./pdftools/PdfForm')),
 }
 
 export const spreadsheetConverter: ToolModule = {

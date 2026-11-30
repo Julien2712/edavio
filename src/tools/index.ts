@@ -16,6 +16,12 @@ import {
   psdConverter,
   imageTrace,
   pdfSvg,
+  exifViewer,
+  qrTool,
+  imageResize,
+  findReplace,
+  pdfRedact,
+  pdfForm,
   spreadsheetConverter,
   mediaConverter,
   documentConverter,
@@ -54,6 +60,12 @@ ToolRegistry.register(pdfEditor)
   .register(psdConverter)
   .register(imageTrace)
   .register(pdfSvg)
+  .register(exifViewer)
+  .register(qrTool)
+  .register(imageResize)
+  .register(findReplace)
+  .register(pdfRedact)
+  .register(pdfForm)
   .register(spreadsheetConverter)
   .register(mediaConverter)
   .register(pdfOrganizer)

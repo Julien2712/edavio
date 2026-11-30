@@ -24,7 +24,7 @@ function place(pos: Pos, pw: number, ph: number, w: number, h: number, m = 28) {
 
 export default function PdfStampPage({ mode }: { mode: StampMode }) {
   const { t } = useTranslation()
-  const c = (k: string) => (t as unknown as (k: string) => string)(`pdftools.stamp.${k}`)
+  const c = (k: string, o?: Record<string, string | number>) => (t as unknown as (k: string, o?: Record<string, string | number>) => string)(`pdftools.stamp.${k}`, o)
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
@@ -34,6 +34,8 @@ export default function PdfStampPage({ mode }: { mode: StampMode }) {
   const [opacity, setOpacity] = useState(0.18)
   const [angle, setAngle] = useState(45)
   const [color, setColor] = useState('#888888')
+  const [rows, setRows] = useState(1)
+  const [cols, setCols] = useState(1)
   // numbers
   const [fmt, setFmt] = useState('{n} / {total}')
   const [start, setStart] = useState(1)
@@ -80,12 +82,32 @@ export default function PdfStampPage({ mode }: { mode: StampMode }) {
         const reg = await doc.embedFont(StandardFonts.Helvetica)
         if (mode === 'watermark') {
           const label = clean(text)
+          const nRows = Math.max(1, rows), nCols = Math.max(1, cols)
+          const a = (angle * Math.PI) / 180
+          const fillColor = hexRgb(color)
           pages.forEach((p) => {
             const { width, height } = p.getSize()
-            const w = font.widthOfTextAtSize(label, size)
-            const a = (angle * Math.PI) / 180
-            // centre the rotated text on the page
-            p.drawText(label, { x: width / 2 - (w / 2) * Math.cos(a) + (size / 3) * Math.sin(a), y: height / 2 - (w / 2) * Math.sin(a) - (size / 3) * Math.cos(a), size, font, color: hexRgb(color), opacity, rotate: degrees(angle) })
+            const cellW = width / nCols, cellH = height / nRows
+            for (let r = 0; r < nRows; r++) {
+              for (let col = 0; col < nCols; col++) {
+                let s = size
+                if (nRows > 1 || nCols > 1) {
+                  // shrink the tile so it fits its cell without overlapping its neighbours
+                  while (s > 6) {
+                    const tw = font.widthOfTextAtSize(label, s)
+                    const bboxW = Math.abs(tw * Math.cos(a)) + Math.abs(s * Math.sin(a))
+                    const bboxH = Math.abs(tw * Math.sin(a)) + Math.abs(s * Math.cos(a))
+                    if (bboxW <= cellW * 0.92 && bboxH <= cellH * 0.92) break
+                    s -= 1
+                  }
+                }
+                const w = font.widthOfTextAtSize(label, s)
+                const cx = cellW * (col + 0.5)
+                const cy = height - cellH * (r + 0.5)
+                // centre the rotated text on its tile
+                p.drawText(label, { x: cx - (w / 2) * Math.cos(a) + (s / 3) * Math.sin(a), y: cy - (w / 2) * Math.sin(a) - (s / 3) * Math.cos(a), size: s, font, color: fillColor, opacity, rotate: degrees(angle) })
+              }
+            }
           })
         } else if (mode === 'numbers') {
           pages.forEach((p, i) => {
@@ -136,6 +158,11 @@ export default function PdfStampPage({ mode }: { mode: StampMode }) {
               <label className={row}><span className="w-28 shrink-0">{c('opacity')}</span><input type="range" min={5} max={100} value={opacity * 100} onChange={(e) => setOpacity(+e.target.value / 100)} className="flex-1 accent-[var(--color-accent)]" /><span className="w-10 text-right">{Math.round(opacity * 100)}%</span></label>
               <label className={row}><span className="w-28 shrink-0">{c('angle')}</span><input type="range" min={0} max={90} value={angle} onChange={(e) => setAngle(+e.target.value)} className="flex-1 accent-[var(--color-accent)]" /><span className="w-10 text-right">{angle}°</span></label>
               <label className={row}><span className="w-28 shrink-0">{c('color')}</span><input type="color" value={color} onChange={(e) => setColor(e.target.value)} className="h-8 w-12 cursor-pointer rounded border border-[var(--color-border)]" /></label>
+              <div className="flex items-center gap-3 text-sm text-[var(--color-text-secondary)]">
+                <label className="flex items-center gap-2">{c('rows')}<input type="number" min={1} max={12} value={rows} onChange={(e) => setRows(Math.min(12, Math.max(1, +e.target.value || 1)))} className="h-9 w-16 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2" /></label>
+                <label className="flex items-center gap-2">{c('cols')}<input type="number" min={1} max={12} value={cols} onChange={(e) => setCols(Math.min(12, Math.max(1, +e.target.value || 1)))} className="h-9 w-16 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2" /></label>
+                <span className="text-xs text-[var(--color-text-tertiary)]">{c('repeatTotal', { n: rows * cols })}</span>
+              </div>
             </div>
           </Panel>
         )}

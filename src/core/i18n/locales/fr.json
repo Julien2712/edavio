@@ -248,6 +248,14 @@
         "pos_top-center": "Haut centre",
         "pos_top-right": "Haut droite",
         "pos_top-left": "Haut gauche"
+      },
+      "password": {
+        "title": "Mot de passe requis",
+        "placeholder": "Mot de passe du PDF",
+        "wrong": "Mot de passe incorrect. Réessaie.",
+        "cancel": "Annuler",
+        "open": "Ouvrir",
+        "note": "Le fichier reste sur cet appareil ; le mot de passe n'est jamais envoyé nulle part."
       }
     },
     "documentEditor": {
@@ -422,6 +430,30 @@
     "pdfSvg": {
       "name": "PDF en SVG",
       "description": "Chaque page PDF en SVG avec une couche de texte sélectionnable."
+    },
+    "exifViewer": {
+      "name": "Métadonnées photo (EXIF)",
+      "description": "Voir ce qui est caché dans une photo — appareil, date, position GPS — et le supprimer."
+    },
+    "qrTool": {
+      "name": "QR code",
+      "description": "Générer un QR code, ou en lire un depuis une image."
+    },
+    "imageResize": {
+      "name": "Redimensionner et recadrer des images",
+      "description": "Par lots, vers un format prédéfini (carré, story, avatar…) ou une taille personnalisée."
+    },
+    "findReplace": {
+      "name": "Rechercher et remplacer dans plusieurs fichiers",
+      "description": "Rechercher et remplacer du texte dans plusieurs fichiers texte à la fois."
+    },
+    "pdfRedact": {
+      "name": "Caviarder un PDF",
+      "description": "Rechercher un mot et le noircir définitivement — le texte en dessous est supprimé, pas seulement masqué."
+    },
+    "pdfForm": {
+      "name": "Remplir un formulaire PDF",
+      "description": "Remplir les champs d'un formulaire PDF, avec la possibilité de l'aplatir pour qu'il ne soit plus modifiable."
     }
   },
   "notFound": {
@@ -1151,7 +1183,49 @@
     "traceBw": "Noir et blanc",
     "traceNumColors": "Couleurs",
     "traceDetail": "Lissage",
-    "pdfSvgHint": "PDF — un SVG par page (image de la page + texte sélectionnable, pas de tracés modifiables)"
+    "pdfSvgHint": "PDF — un SVG par page (image de la page + texte sélectionnable, pas de tracés modifiables)",
+    "exif": {
+      "drop": "Dépose une photo ici ou clique",
+      "reading": "Lecture des métadonnées…",
+      "metadata": "Métadonnées trouvées",
+      "noMetadata": "Aucune métadonnée lisible — ce fichier est peut-être déjà propre.",
+      "hasGps": "Cette photo enregistre un lieu : {{lat}}, {{lon}}.",
+      "strip": "Tout supprimer et télécharger",
+      "stripped": "Une copie sans aucune métadonnée a été téléchargée.",
+      "error": "Impossible de lire ce fichier."
+    },
+    "qr": {
+      "generate": "Générer",
+      "scan": "Lire",
+      "textPh": "Texte ou URL à encoder…",
+      "size": "Taille",
+      "level": "Correction",
+      "fg": "Premier plan",
+      "bg": "Fond",
+      "empty": "Tape quelque chose pour générer un QR code.",
+      "drop": "Dépose une image contenant un QR code",
+      "dropHint": "PNG, JPG, WebP, BMP, GIF",
+      "scanning": "Lecture en cours…",
+      "notFound": "Aucun QR code trouvé dans cette image.",
+      "error": "Impossible de lire cette image.",
+      "decoded": "Contenu décodé",
+      "copy": "Copier",
+      "openLink": "Ouvrir le lien"
+    },
+    "resize": {
+      "hint": "PNG, JPG, WebP, BMP — plusieurs fichiers possibles",
+      "custom": "Personnalisé",
+      "preset_square": "Carré (Instagram)",
+      "preset_story": "Story",
+      "preset_landscape": "Paysage (Full HD)",
+      "preset_avatar": "Avatar",
+      "preset_thumb": "Miniature",
+      "width": "Largeur",
+      "height": "Hauteur",
+      "modeCrop": "Recadrer (remplir)",
+      "modeFit": "Ajuster (garder les proportions)",
+      "quality": "Qualité"
+    }
   },
   "read": {
     "drop": "Déposez un fichier ici ou cliquez pour parcourir",
@@ -1300,7 +1374,14 @@
       "run": "Déverrouiller et télécharger",
       "done": "PDF déverrouillé téléchargé.",
       "wrong": "Mot de passe incorrect.",
-      "error": "Impossible de déverrouiller ce PDF."
+      "error": "Impossible de déverrouiller ce PDF.",
+      "recoveryTitle": "Mot de passe oublié ?",
+      "recoveryHint": "Essaie une courte liste de mots de passe courants sur ce fichier, en local. Ça ne rattrape qu'un mot de passe faible ou par défaut — impossible de casser un vrai mot de passe.",
+      "recoveryRun": "Essayer les mots de passe courants",
+      "recoveryTrying": "Essai {{i}}/{{total}}…",
+      "recoveryFound": "Trouvé : « {{pw}} ». Le fichier déverrouillé a été téléchargé.",
+      "recoveryFailed": "Aucun des mots de passe courants n'a fonctionné.",
+      "recoveryOneFile": "Choisis un seul fichier pour cet essai."
     },
     "stamp": {
       "drop": "Déposez des PDF ici ou cliquez pour parcourir",
@@ -1327,7 +1408,10 @@
       "drawFirst": "Dessinez d'abord votre signature.",
       "run": "Appliquer et télécharger",
       "done": "PDF téléchargé.",
-      "error": "Le traitement a échoué."
+      "error": "Le traitement a échoué.",
+      "rows": "Lignes",
+      "cols": "Par ligne",
+      "repeatTotal": "= {{n}}× sur la page"
     },
     "compare": {
       "drop": "Déposer un PDF",
@@ -1346,6 +1430,32 @@
       "identical": "Aucune différence visible.",
       "addedPage": "page ajoutée",
       "removedPage": "page supprimée"
+    },
+    "redact": {
+      "drop": "Dépose un PDF ici ou clique",
+      "search": "Recherche",
+      "queryPh": "Mot(s) à caviarder (séparés par une virgule)…",
+      "find": "Rechercher",
+      "caseSensitive": "Sensible à la casse",
+      "hint": "Chaque résultat noircit tout le fragment de texte auquel il appartient — plus sûr que de laisser une partie visible.",
+      "noMatch": "Rien trouvé.",
+      "results": "{{n}} résultat(s) trouvé(s)",
+      "selectAll": "Tout sélectionner",
+      "selectNone": "Tout désélectionner",
+      "page": "page {{n}}",
+      "run": "Caviarder {{n}} et télécharger",
+      "done": "{{n}} passage(s) caviardé(s) définitivement. Téléchargé.",
+      "error": "Un problème est survenu avec ce PDF."
+    },
+    "form": {
+      "drop": "Dépose un formulaire PDF ici ou clique",
+      "noFields": "Aucun champ modifiable trouvé dans ce PDF.",
+      "fields": "{{n}} champ(s)",
+      "choose": "Choisir…",
+      "flatten": "Aplatir le formulaire une fois rempli (il ne sera plus modifiable)",
+      "run": "Remplir et télécharger",
+      "done": "Formulaire rempli et téléchargé.",
+      "error": "Un problème est survenu avec ce PDF."
     }
   },
   "palette": {
@@ -1385,5 +1495,25 @@
     "change": "Cliquer puis appuyer sur la nouvelle combinaison",
     "press": "Appuyez…",
     "customHint": "Cliquez sur une combinaison pour la modifier."
+  },
+  "document": {
+    "findReplace": {
+      "drop": "Dépose des fichiers texte ici ou clique",
+      "hint": "TXT, Markdown, HTML, CSV, JSON, XML, code, sous-titres SRT…",
+      "replaceTitle": "Rechercher et remplacer",
+      "findPh": "Rechercher…",
+      "replacePh": "Remplacer par…",
+      "caseSensitive": "Sensible à la casse",
+      "wholeWord": "Mot entier",
+      "useRegex": "Expression régulière",
+      "preview": "Aperçu (sans téléchargement)",
+      "previewDone": "{{n}} occurrence(s) trouvée(s) dans l'ensemble des fichiers.",
+      "results": "{{n}} occurrence(s)",
+      "matchCount": "{{n}}×",
+      "noMatch": "Aucune occurrence trouvée — rien à télécharger.",
+      "done": "{{n}} fichier(s) mis à jour et téléchargé(s).",
+      "error": "Une erreur est survenue.",
+      "run": "Remplacer et télécharger"
+    }
   }
 }

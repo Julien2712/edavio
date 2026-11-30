@@ -51,7 +51,7 @@ test('presentation: new deck, notes persist while switching', async ({ page }) =
   await expect(notes).toHaveValue('hello notes')
 })
 
-for (const route of ['/', '/compress', '/convert/images', '/read', '/pdf-tools/compare', '/convert/psd', '/convert/vectorize', '/convert/pdf-svg']) {
+for (const route of ['/', '/compress', '/convert/images', '/read', '/pdf-tools/compare', '/convert/psd', '/convert/vectorize', '/convert/pdf-svg', '/convert/exif', '/convert/qr', '/convert/resize', '/convert/find-replace', '/pdf-tools/redact', '/pdf-tools/form']) {
   test(`no serious accessibility violations on ${route}`, async ({ page }) => {
     await page.goto(`/#${route}`)
     await page.waitForTimeout(800)

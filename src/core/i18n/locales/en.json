@@ -248,6 +248,14 @@
         "pos_top-center": "Top center",
         "pos_top-right": "Top right",
         "pos_top-left": "Top left"
+      },
+      "password": {
+        "title": "Password required",
+        "placeholder": "PDF password",
+        "wrong": "Wrong password. Try again.",
+        "cancel": "Cancel",
+        "open": "Open",
+        "note": "The file stays on this device; the password is never sent anywhere."
       }
     },
     "documentEditor": {
@@ -422,6 +430,30 @@
     "pdfSvg": {
       "name": "PDF to SVG",
       "description": "Each PDF page as an SVG with a searchable text layer."
+    },
+    "exifViewer": {
+      "name": "Photo metadata (EXIF)",
+      "description": "See what's hidden in a photo — camera, date, GPS location — and remove it."
+    },
+    "qrTool": {
+      "name": "QR code",
+      "description": "Generate a QR code, or scan one from an image."
+    },
+    "imageResize": {
+      "name": "Resize & crop images",
+      "description": "Batch resize or crop to a preset (square, story, avatar…) or a custom size."
+    },
+    "findReplace": {
+      "name": "Find & replace in several files",
+      "description": "Search and replace text across many plain-text files at once."
+    },
+    "pdfRedact": {
+      "name": "Redact a PDF",
+      "description": "Search a word and permanently black it out — the text underneath is removed, not just covered."
+    },
+    "pdfForm": {
+      "name": "Fill a PDF form",
+      "description": "Fill a PDF's form fields and optionally flatten it so it can't be edited again."
     }
   },
   "notFound": {
@@ -1151,7 +1183,49 @@
     "traceBw": "Black & white",
     "traceNumColors": "Colors",
     "traceDetail": "Smoothing",
-    "pdfSvgHint": "PDF — one SVG per page (page image + selectable text, not editable paths)"
+    "pdfSvgHint": "PDF — one SVG per page (page image + selectable text, not editable paths)",
+    "exif": {
+      "drop": "Drop a photo here or click",
+      "reading": "Reading the metadata…",
+      "metadata": "Metadata found",
+      "noMetadata": "No readable metadata — this file may already be clean.",
+      "hasGps": "This photo records a location: {{lat}}, {{lon}}.",
+      "strip": "Remove all metadata and download",
+      "stripped": "A copy without any metadata has been downloaded.",
+      "error": "Couldn't read this file."
+    },
+    "qr": {
+      "generate": "Generate",
+      "scan": "Scan",
+      "textPh": "Text or URL to encode…",
+      "size": "Size",
+      "level": "Correction",
+      "fg": "Foreground",
+      "bg": "Background",
+      "empty": "Type something to generate a QR code.",
+      "drop": "Drop an image with a QR code",
+      "dropHint": "PNG, JPG, WebP, BMP, GIF",
+      "scanning": "Scanning…",
+      "notFound": "No QR code found in this image.",
+      "error": "Couldn't read this image.",
+      "decoded": "Decoded content",
+      "copy": "Copy",
+      "openLink": "Open link"
+    },
+    "resize": {
+      "hint": "PNG, JPG, WebP, BMP — several files allowed",
+      "custom": "Custom",
+      "preset_square": "Square (Instagram)",
+      "preset_story": "Story",
+      "preset_landscape": "Landscape (Full HD)",
+      "preset_avatar": "Avatar",
+      "preset_thumb": "Thumbnail",
+      "width": "Width",
+      "height": "Height",
+      "modeCrop": "Crop to fill",
+      "modeFit": "Fit within (keep ratio)",
+      "quality": "Quality"
+    }
   },
   "read": {
     "drop": "Drop a file here or click to browse",
@@ -1300,7 +1374,14 @@
       "run": "Unlock and download",
       "done": "Unlocked PDF downloaded.",
       "wrong": "Wrong password.",
-      "error": "This PDF could not be unlocked."
+      "error": "This PDF could not be unlocked.",
+      "recoveryTitle": "Forgot the password?",
+      "recoveryHint": "Try a short list of common passwords on this file, locally. This only catches a weak or default password — it cannot break a real one.",
+      "recoveryRun": "Try common passwords",
+      "recoveryTrying": "Trying {{i}}/{{total}}…",
+      "recoveryFound": "Found it: \"{{pw}}\". The file has been downloaded, unlocked.",
+      "recoveryFailed": "None of the common passwords worked.",
+      "recoveryOneFile": "Pick one file to try this on."
     },
     "stamp": {
       "drop": "Drop PDFs here or click to browse",
@@ -1327,7 +1408,10 @@
       "drawFirst": "Draw your signature first.",
       "run": "Apply and download",
       "done": "PDF downloaded.",
-      "error": "Processing failed."
+      "error": "Processing failed.",
+      "rows": "Rows",
+      "cols": "Per row",
+      "repeatTotal": "= {{n}}× on the page"
     },
     "compare": {
       "drop": "Drop a PDF",
@@ -1346,6 +1430,32 @@
       "identical": "No visible difference.",
       "addedPage": "added page",
       "removedPage": "removed page"
+    },
+    "redact": {
+      "drop": "Drop a PDF here or click",
+      "search": "Search",
+      "queryPh": "Word(s) to redact (comma-separated)…",
+      "find": "Find",
+      "caseSensitive": "Case sensitive",
+      "hint": "Each match blacks out the whole text fragment it belongs to — safer than leaving part of it visible.",
+      "noMatch": "Nothing found.",
+      "results": "{{n}} match(es) found",
+      "selectAll": "Select all",
+      "selectNone": "Select none",
+      "page": "page {{n}}",
+      "run": "Redact {{n}} and download",
+      "done": "{{n}} passage(s) permanently redacted. Downloaded.",
+      "error": "Something went wrong with this PDF."
+    },
+    "form": {
+      "drop": "Drop a PDF form here or click",
+      "noFields": "No fillable fields found in this PDF.",
+      "fields": "{{n}} field(s)",
+      "choose": "Choose…",
+      "flatten": "Flatten the form once filled (it can no longer be edited)",
+      "run": "Fill and download",
+      "done": "Form filled and downloaded.",
+      "error": "Something went wrong with this PDF."
     }
   },
   "palette": {
@@ -1385,5 +1495,25 @@
     "change": "Click, then press the new combination",
     "press": "Press keys…",
     "customHint": "Click a shortcut to change it."
+  },
+  "document": {
+    "findReplace": {
+      "drop": "Drop text files here or click",
+      "hint": "TXT, Markdown, HTML, CSV, JSON, XML, code, SRT subtitles…",
+      "replaceTitle": "Find & replace",
+      "findPh": "Find…",
+      "replacePh": "Replace with…",
+      "caseSensitive": "Case sensitive",
+      "wholeWord": "Whole word",
+      "useRegex": "Regular expression",
+      "preview": "Preview (no download)",
+      "previewDone": "{{n}} occurrence(s) found across all files.",
+      "results": "{{n}} occurrence(s)",
+      "matchCount": "{{n}}×",
+      "noMatch": "No occurrence found — nothing to download.",
+      "done": "{{n}} file(s) updated and downloaded.",
+      "error": "Something went wrong.",
+      "run": "Replace and download"
+    }
   }
 }
