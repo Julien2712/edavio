@@ -69,6 +69,33 @@ function killJob(id) {
   j.finish({ ok: false, error: 'cancelled' })
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Replaces `dest` with `tmp`, retrying briefly on Windows EPERM/EBUSY
+ * (e.g. Windows Defender scanning the freshly written .exe).
+ */
+async function replaceBinarySafe(tmp, dest) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      fs.renameSync(tmp, dest)
+      return
+    } catch (err) {
+      const code = err?.code
+      if ((code === 'EPERM' || code === 'EBUSY' || code === 'EACCES') && attempt < 7) {
+        await sleep(150 * (attempt + 1))
+        continue
+      }
+      if (code === 'EPERM' || code === 'EBUSY' || code === 'EACCES') {
+        fs.copyFileSync(tmp, dest)
+        fs.rmSync(tmp, { force: true })
+        return
+      }
+      throw err
+    }
+  }
+}
+
 export function registerYtDlp(getWindow) {
   const trusted = (e) => e.sender === getWindow()?.webContents
 
@@ -81,16 +108,20 @@ export function registerYtDlp(getWindow) {
   // Official release binary from github.com/yt-dlp/yt-dlp (also used to update it).
   ipcMain.handle('ytdlp:install', async (e) => {
     if (!trusted(e)) return { ok: false }
+    if (jobs.size > 0) {
+      return { ok: false, error: 'Un téléchargement est en cours. Attendez la fin ou annulez-le avant de mettre à jour yt-dlp.' }
+    }
+    const tmp = ownBinary() + '.part'
     try {
       const res = await net.fetch(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${ASSET}`)
       if (!res.ok) throw new Error('HTTP ' + res.status)
       fs.mkdirSync(binDir(), { recursive: true })
-      const tmp = ownBinary() + '.part'
       fs.writeFileSync(tmp, Buffer.from(await res.arrayBuffer()))
       if (process.platform !== 'win32') fs.chmodSync(tmp, 0o755)
-      fs.renameSync(tmp, ownBinary())
+      await replaceBinarySafe(tmp, ownBinary())
       return { ok: true, version: (await run(ownBinary(), ['--version'])) ?? '' }
     } catch (err) {
+      fs.rmSync(tmp, { force: true })
       return { ok: false, error: String(err?.message ?? err) }
     }
   })
@@ -151,22 +182,48 @@ export function registerYtDlp(getWindow) {
     const fmtArgs = mode === 'audio'
       ? ['-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', '0']
       : ['-f', `bv*${cap}[vcodec^=avc1]+ba[ext=m4a]/bv*${cap}+ba/b${cap}/b`, '--merge-output-format', 'mp4']
-    const dlEnv = await runtimeEnv()
+    const dlEnv = { ...(await runtimeEnv()), PYTHONUNBUFFERED: '1' }
     const titleFile = path.join(app.getPath('temp'), `edavio-${String(id).replace(/[^\w-]/g, '')}.title`)
-    const args = ['--newline', '--no-playlist', '--no-warnings', '--windows-filenames', '--no-mtime', '--file-access-retries', '30', '--retries', '10', ...(await runtimeArgs()), ...(ffmpegPath ? ['--ffmpeg-location', ffmpegPath] : []),
-      '--progress-template', 'download:%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s',
-      ...fmtArgs, '-P', target, '--print-to-file', 'pre_process:%(title)s', titleFile, '-o', '%(id)s.%(ext)s', '--print', 'after_move:filepath', '--', parsed.toString()]
+    const args = [
+      '--newline', '--progress', '--color', 'never', '--no-playlist', '--no-warnings',
+      '--windows-filenames', '--no-mtime', '--file-access-retries', '30', '--retries', '10',
+      ...(await runtimeArgs()),
+      ...(ffmpegPath ? ['--ffmpeg-location', ffmpegPath] : []),
+      '--progress-template', 'download:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s',
+      ...fmtArgs, '-P', target, '--print-to-file', 'pre_process:%(title)s', titleFile, '-o', '%(id)s.%(ext)s', '--print', 'after_move:filepath', '--', parsed.toString(),
+    ]
     const send = (data) => getWindow()?.webContents.send('ytdlp:progress', { id, ...data })
+    const ansiRe = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
+    const stripAnsi = (s) => s.replace(ansiRe, '').trim()
     return await new Promise((resolve) => {
       const p = spawn(found.bin, args, { windowsHide: true, env: dlEnv })
       let done = false
       const finish = (r) => { if (done) return; done = true; jobs.delete(id); resolve(r) }
       jobs.set(id, { proc: p, finish, cancelled: false })
-      let file = '', err = ''
+      let file = '', err = '', outBuf = ''
       p.stdout.on('data', (d) => {
-        for (const line of String(d).split(/\r?\n/)) {
-          if (line.startsWith('download:')) { const [pct, speed, eta] = line.slice(9).split('|'); send({ percent: parseFloat(pct) || 0, speed: speed?.trim(), eta: eta?.trim() }) }
-          else if (line.trim()) { file = line.trim(); send({ log: file.slice(0, 160) }) }
+        outBuf += String(d)
+        const lines = outBuf.split(/\r?\n|\r/)
+        outBuf = lines.pop() ?? ''
+        for (const rawLine of lines) {
+          const line = stripAnsi(rawLine)
+          if (line.startsWith('download:')) {
+            const [pctStr, dlStr, totStr, estStr, speed, eta] = line.slice(9).split('|')
+            const dl = parseFloat(dlStr ?? '')
+            const tot = parseFloat(totStr ?? '') || parseFloat(estStr ?? '')
+            const rawPct = parseFloat(pctStr ?? '')
+            const percent = Number.isFinite(rawPct)
+              ? rawPct
+              : (Number.isFinite(dl) && Number.isFinite(tot) && tot > 0 ? (dl / tot) * 100 : 0)
+            send({
+              percent: Math.max(0, Math.min(100, percent)),
+              speed: speed && speed.trim() !== 'NA' ? speed.trim() : undefined,
+              eta: eta && eta.trim() !== 'NA' ? eta.trim() : undefined,
+            })
+          } else if (line) {
+            file = line
+            send({ log: file.slice(0, 160) })
+          }
         }
       })
       p.stderr.on('data', (d) => { err += d; const l = String(d).trim().split(/\r?\n/).pop(); if (l) send({ log: l.slice(0, 160) }) })

@@ -23,6 +23,7 @@ export default function DownloadPage() {
   const api = bridge()
   const [st, setSt] = useState<{ available: boolean; version: string | null; downloads: string } | null>(null)
   const [busyInstall, setBusyInstall] = useState(false)
+  const [installError, setInstallError] = useState<string | null>(null)
   const [url, setUrl] = useState('')
   const [mode, setMode] = useState<'video' | 'audio'>('video')
   const [height, setHeight] = useState(0)
@@ -45,9 +46,16 @@ export default function DownloadPage() {
     return () => { live = false; clearTimeout(t); setLoadingMeta(false) }
   }, [url, api, st?.available])
 
-  const install = async () => { setBusyInstall(true); const r = await api!.install(); setBusyInstall(false); if (r.ok) setSt(await api!.status()); else setResult({ ok: false, error: r.error }) }
+  const install = async () => {
+    setBusyInstall(true)
+    setInstallError(null)
+    const r = await api!.install()
+    setBusyInstall(false)
+    if (r.ok) setSt(await api!.status())
+    else setInstallError(r.error ?? c('installError'))
+  }
   const start = async () => {
-    idRef.current = crypto.randomUUID(); setResult(null); setJob({ id: idRef.current, percent: 0 })
+    idRef.current = crypto.randomUUID(); setResult(null); setInstallError(null); setJob({ id: idRef.current, percent: 0 })
     const r = await api!.download({ id: idRef.current, url: url.trim(), mode, height, dir })
     setJob(null); setResult(r)
   }
@@ -67,7 +75,7 @@ export default function DownloadPage() {
           <h2 className="text-sm font-medium text-[var(--color-text-primary)]">{c('needTitle')}</h2>
           <p className="mt-1.5 text-sm text-[var(--color-text-secondary)]">{c('needText')}</p>
           <Button className="mt-4" disabled={busyInstall} onClick={() => void install()}>{busyInstall ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}{c('install')}</Button>
-          {result && !result.ok && <p className="mt-3 text-xs text-red-500">{c('installError')}</p>}
+          {installError && <p className="mt-3 text-xs text-red-500">{c('installError')}</p>}
         </div>
       ) : (
         <div className="mt-8 space-y-5">
@@ -95,7 +103,8 @@ export default function DownloadPage() {
           ) : <Button className="h-11 w-full" disabled={!valid} onClick={() => void start()}><Download className="size-4" />{c('download')}</Button>}
           {result?.ok && <div className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm"><CheckCircle2 className="size-5 text-emerald-600" /><span className="min-w-0 flex-1 truncate">{result.file}</span><Button size="xs" variant="secondary" onClick={() => void api.reveal(result.file!)}>{c('show')}</Button></div>}
           {result && !result.ok && result.error !== 'cancelled' && <p className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-xs text-red-600">{c('failed')} {result.error}</p>}
-          <p className="flex items-center justify-between text-xs text-[var(--color-text-tertiary)]"><span>{c('rights')}</span><button type="button" disabled={busyInstall} onClick={() => void install()} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)]"><RefreshCw className={cn('size-3', busyInstall && 'animate-spin')} />yt-dlp {st.version} · {c('update')}</button></p>
+          {installError && <p className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-600">{installError}</p>}
+          <p className="flex items-center justify-between text-xs text-[var(--color-text-tertiary)]"><span>{c('rights')}</span><button type="button" disabled={busyInstall || !!job} onClick={() => void install()} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] disabled:pointer-events-none disabled:opacity-50"><RefreshCw className={cn('size-3', busyInstall && 'animate-spin')} />yt-dlp {st.version} · {c('update')}</button></p>
         </div>
       )}
     </PlannedTool>
