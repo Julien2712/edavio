@@ -190,44 +190,56 @@ export function registerYtDlp(getWindow) {
       '--windows-filenames', '--no-mtime', '--file-access-retries', '30', '--retries', '10',
       ...(await runtimeArgs()),
       ...(ffmpegPath ? ['--ffmpeg-location', ffmpegPath] : []),
-      '--progress-template', 'download:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s',
+      '--progress-template', 'download:EDAVIO_DL:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s',
       ...fmtArgs, '-P', target, '--print-to-file', 'pre_process:%(title)s', titleFile, '-o', '%(id)s.%(ext)s', '--print', 'after_move:filepath', '--', parsed.toString(),
     ]
     const send = (data) => getWindow()?.webContents.send('ytdlp:progress', { id, ...data })
     const ansiRe = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
     const stripAnsi = (s) => s.replace(ansiRe, '').trim()
+    const parseProgressLine = (line) => {
+      if (!line.startsWith('EDAVIO_DL:')) return false
+      const [pctStr, dlStr, totStr, estStr, speed, eta] = line.slice(10).split('|')
+      const dl = parseFloat(dlStr ?? '')
+      const tot = parseFloat(totStr ?? '') || parseFloat(estStr ?? '')
+      const rawPct = parseFloat(pctStr ?? '')
+      const percent = Number.isFinite(rawPct)
+        ? rawPct
+        : (Number.isFinite(dl) && Number.isFinite(tot) && tot > 0 ? (dl / tot) * 100 : 0)
+      send({
+        percent: Math.max(0, Math.min(100, percent)),
+        speed: speed && speed.trim() !== 'NA' ? speed.trim() : undefined,
+        eta: eta && eta.trim() !== 'NA' ? eta.trim() : undefined,
+      })
+      return true
+    }
     return await new Promise((resolve) => {
       const p = spawn(found.bin, args, { windowsHide: true, env: dlEnv })
       let done = false
       const finish = (r) => { if (done) return; done = true; jobs.delete(id); resolve(r) }
       jobs.set(id, { proc: p, finish, cancelled: false })
-      let file = '', err = '', outBuf = ''
+      let file = '', err = '', outBuf = '', errBuf = ''
       p.stdout.on('data', (d) => {
         outBuf += String(d)
         const lines = outBuf.split(/\r?\n|\r/)
         outBuf = lines.pop() ?? ''
         for (const rawLine of lines) {
           const line = stripAnsi(rawLine)
-          if (line.startsWith('download:')) {
-            const [pctStr, dlStr, totStr, estStr, speed, eta] = line.slice(9).split('|')
-            const dl = parseFloat(dlStr ?? '')
-            const tot = parseFloat(totStr ?? '') || parseFloat(estStr ?? '')
-            const rawPct = parseFloat(pctStr ?? '')
-            const percent = Number.isFinite(rawPct)
-              ? rawPct
-              : (Number.isFinite(dl) && Number.isFinite(tot) && tot > 0 ? (dl / tot) * 100 : 0)
-            send({
-              percent: Math.max(0, Math.min(100, percent)),
-              speed: speed && speed.trim() !== 'NA' ? speed.trim() : undefined,
-              eta: eta && eta.trim() !== 'NA' ? eta.trim() : undefined,
-            })
-          } else if (line) {
-            file = line
-            send({ log: file.slice(0, 160) })
-          }
+          if (!line || parseProgressLine(line)) continue
+          file = line
+          send({ log: file.slice(0, 160) })
         }
       })
-      p.stderr.on('data', (d) => { err += d; const l = String(d).trim().split(/\r?\n/).pop(); if (l) send({ log: l.slice(0, 160) }) })
+      p.stderr.on('data', (d) => {
+        errBuf += String(d)
+        const lines = errBuf.split(/\r?\n|\r/)
+        errBuf = lines.pop() ?? ''
+        for (const rawLine of lines) {
+          const line = stripAnsi(rawLine)
+          if (!line || parseProgressLine(line)) continue
+          err += line + '\n'
+          send({ log: line.slice(0, 160) })
+        }
+      })
       p.on('error', () => finish({ ok: false, error: 'spawn' }))
       p.on('close', (code, sig) => finish(code === 0 && file ? { ok: true, file: prettyRename(path.normalize(file), titleFile, filename) } : { ok: false, error: sig ? 'cancelled' : err.split('\n').filter(Boolean).pop() ?? 'failed' }))
     })
