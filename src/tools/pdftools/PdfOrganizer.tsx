@@ -14,6 +14,10 @@ interface Source { id: string; name: string; bytes: Uint8Array; doc: PDFDocument
 interface Pg { id: string; src: string; index: number; rot: number }
 type Mode = 'merge' | 'every' | 'ranges' | 'selected'
 
+function OrgToolBtn({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return <Button size="xs" variant="secondary" title={title} disabled={disabled} onClick={onClick}>{children}{title}</Button>
+}
+
 export default function PdfOrganizerPage() {
   const { t } = useTranslation()
   const c = (k: string) => (t as unknown as (k: string) => string)(`pdftools.org.${k}`)
@@ -101,9 +105,6 @@ export default function PdfOrganizerPage() {
   }
 
   const reset = () => { setSources([]); setPages([]); setSel(new Set()); setThumbs({}); rendering.current.clear() }
-  const Tool = ({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) => (
-    <Button size="xs" variant="secondary" title={title} disabled={disabled} onClick={onClick}>{children}{title}</Button>
-  )
 
   return (
     <PlannedTool toolId="pdf-organizer" formats={['PDF']} features={[]} hideDrop live wide>
@@ -116,10 +117,10 @@ export default function PdfOrganizerPage() {
               <input type="file" accept=".pdf" multiple className="sr-only" onChange={(e) => { if (e.target.files) void add([...e.target.files]); e.target.value = '' }} />
               <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--color-border)] px-2.5 text-xs font-medium hover:bg-[var(--color-surface-raised)]"><FilePlus2 className="size-3.5" />{c('addPdf')}</span>
             </label>
-            <Tool title={c('rotL')} onClick={() => rotate(-90)}><RotateCcw className="size-3.5" /></Tool>
-            <Tool title={c('rotR')} onClick={() => rotate(90)}><RotateCw className="size-3.5" /></Tool>
-            <Tool title={c('duplicate')} onClick={duplicate} disabled={!sel.size}><Copy className="size-3.5" /></Tool>
-            <Tool title={c('delete')} onClick={remove} disabled={!sel.size}><Trash2 className="size-3.5" /></Tool>
+            <OrgToolBtn title={c('rotL')} onClick={() => rotate(-90)}><RotateCcw className="size-3.5" /></OrgToolBtn>
+            <OrgToolBtn title={c('rotR')} onClick={() => rotate(90)}><RotateCw className="size-3.5" /></OrgToolBtn>
+            <OrgToolBtn title={c('duplicate')} onClick={duplicate} disabled={!sel.size}><Copy className="size-3.5" /></OrgToolBtn>
+            <OrgToolBtn title={c('delete')} onClick={remove} disabled={!sel.size}><Trash2 className="size-3.5" /></OrgToolBtn>
             <button type="button" className="text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]" onClick={() => setSel(sel.size === pages.length ? new Set() : new Set(pages.map((p) => p.id)))}>{sel.size === pages.length ? c('none') : c('all')}</button>
             <span className="ml-auto text-xs text-[var(--color-text-tertiary)]">{pages.length} {c('pages')} · {sources.length} PDF · {fmtSize(sources.reduce((a, s) => a + s.bytes.length, 0))}{sel.size ? ` · ${sel.size} ${c('selected')}` : ''}</span>
             <button type="button" className="text-xs text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]" onClick={reset}>{c('clear')}</button>

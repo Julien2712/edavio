@@ -1,5 +1,4 @@
-import ExcelJS from 'exceljs'
-import * as XLSX from 'xlsx'
+import type ExcelJS from 'exceljs'
 import { Calc, FErr, canonicalizeFormula, rewriteRefs, type V } from './formula'
 import { DEFAULT_COL_W, DEFAULT_ROW_H, colName, key, newSheet, type Border, type BorderStyle, type Cell, type CellStyle, type CondRule, type Range, type Sheet, type Workbook } from './model'
 import { dateToSerial } from './format'
@@ -61,6 +60,7 @@ function cellText(v: ExcelJS.CellValue): { raw: string; date?: boolean } {
 }
 
 export async function importXlsx(buffer: ArrayBuffer, title: string): Promise<Workbook> {
+  const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(buffer)
   const sheets: Sheet[] = []
@@ -138,7 +138,8 @@ export async function importXlsx(buffer: ArrayBuffer, title: string): Promise<Wo
   return { title, sheets: sheets.length ? sheets : [newSheet('Feuil1')] }
 }
 
-export function importOther(buffer: ArrayBuffer, title: string): Workbook {
+export async function importOther(buffer: ArrayBuffer, title: string): Promise<Workbook> {
+  const XLSX = await import('xlsx')
   const wb = XLSX.read(buffer, { type: 'array', cellDates: true })
   const sheets: Sheet[] = wb.SheetNames.map((name) => {
     const ws = wb.Sheets[name]!
@@ -174,6 +175,7 @@ function toExcelFormula(f: string): string {
 }
 
 export async function exportXlsx(wb: Workbook): Promise<Blob> {
+  const ExcelJS = (await import('exceljs')).default
   const calc = new Calc(wb)
   const out = new ExcelJS.Workbook()
   out.creator = 'Edavio'

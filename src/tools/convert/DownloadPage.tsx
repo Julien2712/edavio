@@ -84,8 +84,6 @@ export default function DownloadPage() {
   useEffect(() => api?.onProgress((d) => d.id === idRef.current && setJob((j) => ({ ...(j ?? { id: d.id, percent: 0 }), ...d, percent: d.percent ?? j?.percent ?? 0 }))), [api])
 
   useEffect(() => {
-    setMeta(null)
-    setFilename('')
     const u = url.trim()
     if (!api || !st?.available || !/^https?:\/\/\S+$/i.test(u)) return
     let live = true
@@ -135,7 +133,7 @@ export default function DownloadPage() {
         </div>
       ) : (
         <div className="mt-8 space-y-5">
-          <input value={url} onChange={(e) => { setUrl(e.target.value); setResult(null) }} placeholder="https://www.youtube.com/watch?v=…" aria-label="URL" disabled={!!job}
+          <input value={url} onChange={(e) => { setUrl(e.target.value); setResult(null); setMeta(null); setFilename('') }} placeholder="https://www.youtube.com/watch?v=…" aria-label="URL" disabled={!!job}
             className="disabled:opacity-60 h-12 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm outline-none focus:border-[var(--color-accent)]" />
           {(loadingMeta || meta) && (
             <div className="flex items-center gap-4 rounded-xl border border-[var(--color-border)] p-3">

@@ -1,4 +1,4 @@
-import PptxGenJS from 'pptxgenjs'
+import type PptxGenJS from 'pptxgenjs'
 import JSZip from 'jszip'
 import type { Deck, GeomKind, Para, ShapeEl, SlideEl } from './model'
 
@@ -107,6 +107,7 @@ function addElement(slide: PptxGenJS.Slide, el: SlideEl, pres: PptxGenJS) {
 }
 
 export async function exportPptx(deck: Deck): Promise<Blob> {
+  const PptxGenJS = (await import('pptxgenjs')).default
   const pres = new PptxGenJS()
   pres.defineLayout({ name: 'EDAVIO', width: inch(deck.w), height: inch(deck.h) })
   pres.layout = 'EDAVIO'

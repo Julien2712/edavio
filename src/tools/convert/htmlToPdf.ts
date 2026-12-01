@@ -4,7 +4,8 @@ const W = 595.28, H = 841.89, M = 56
 type Align = 'left' | 'center' | 'right' | 'justify'
 interface Run { text: string; bold?: boolean; italic?: boolean; mono?: boolean; size: number; color: [number, number, number]; underline?: boolean }
 
-const clean = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[–—]/g, '-').replace(/€/g, 'EUR').replace(/ /g, ' ').replace(/[^\x09\x20-\x7e\xa1-\xff]/g, '?')
+const NON_LATIN_RE = new RegExp('[^\\x09\\x20-\\x7e\\xa1-\\xff]', 'g')
+const clean = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[–—]/g, '-').replace(/€/g, 'EUR').replace(/\u00a0/g, ' ').replace(NON_LATIN_RE, '?')
 const parseColor = (c: string | null | undefined): [number, number, number] | null => {
   const m = c?.match(/#([0-9a-f]{6})/i) ?? null
   if (m) { const n = parseInt(m[1]!, 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] }
