@@ -221,8 +221,9 @@ export async function exportAnnotatedPdf(params: {
   pages: PageEntry[]
   annotations: Annotation[]
   decor?: Decor
+  flatten?: boolean
 }): Promise<Uint8Array> {
-  const { rawBytes, pdfjsDoc, pages, annotations, decor } = params
+  const { rawBytes, pdfjsDoc, pages, annotations, decor, flatten } = params
   const srcDoc = await PDFDocument.load(rawBytes)
   const outDoc = await PDFDocument.create()
 
@@ -518,5 +519,38 @@ export async function exportAnnotatedPdf(params: {
     }
   }
 
-  return await outDoc.save()
+  try {
+    outDoc.getForm().flatten()
+  } catch {
+    // Document has no AcroForm
+  }
+
+  const saved = await outDoc.save()
+  if (!flatten) return saved
+
+  // Full rasterized flatten: render each exported page at 2x DPI so text, forms, and annotations become non-editable images
+  const pdfjs = await import('pdfjs-dist')
+  const doc = await pdfjs.getDocument({ data: saved.slice() }).promise
+  const flatDoc = await PDFDocument.create()
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')!
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i)
+    const baseVp = page.getViewport({ scale: 1 })
+    const vp = page.getViewport({ scale: 2 })
+    canvas.width = Math.round(vp.width)
+    canvas.height = Math.round(vp.height)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    await page.render({ canvasContext: ctx, viewport: vp, canvas }).promise
+    const jpgBytes = await new Promise<Uint8Array>((resolve) => {
+      canvas.toBlob(async (blob) => {
+        resolve(new Uint8Array(await blob!.arrayBuffer()))
+      }, 'image/jpeg', 0.92)
+    })
+    const img = await flatDoc.embedJpg(jpgBytes)
+    const flatPage = flatDoc.addPage([baseVp.width, baseVp.height])
+    flatPage.drawImage(img, { x: 0, y: 0, width: baseVp.width, height: baseVp.height })
+  }
+  return await flatDoc.save()
 }

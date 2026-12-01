@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { listFontFamilies } from '@/lib/systemFonts'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from '@/workspace/tabRouter'
@@ -13,10 +14,14 @@ import {
   Check,
   ChevronLeft,
   ChevronDown,
+  ChevronUp,
   Droplets,
+  Eye,
   Hash,
   PanelTop,
   Pipette,
+  Search,
+  ShieldCheck,
   Table2,
   Wand2,
   ChevronRight,
@@ -41,6 +46,7 @@ import {
   Type,
   Undo2,
   Upload,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react'
@@ -286,13 +292,16 @@ function PdfTextLayer({
   userRotation,
   scale,
   interactive,
+  highlightQuery,
 }: {
   page: PDFPageProxy | null
   userRotation: 0 | 90 | 180 | 270
   scale: number
   interactive: boolean
+  highlightQuery?: string
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
+  const [renderedSeq, setRenderedSeq] = useState(0)
 
   useEffect(() => {
     const container = containerRef.current
@@ -310,15 +319,29 @@ function PdfTextLayer({
       viewport,
     })
 
-    textLayer.render().catch(() => {
-      // Cancelled
-    })
+    textLayer
+      .render()
+      .then(() => setRenderedSeq((n) => n + 1))
+      .catch(() => {
+        // Cancelled
+      })
 
     return () => {
       textLayer.cancel()
       container.innerHTML = ''
     }
   }, [page, userRotation, scale])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const q = (highlightQuery ?? '').trim().toLowerCase()
+    for (const span of container.querySelectorAll('span')) {
+      const match = q.length > 0 && (span.textContent ?? '').toLowerCase().includes(q)
+      span.style.backgroundColor = match ? 'rgba(250, 204, 21, 0.45)' : ''
+      span.style.borderRadius = match ? '2px' : ''
+    }
+  }, [highlightQuery, renderedSeq])
 
   return (
     <div
@@ -356,6 +379,13 @@ export default function PdfEditorPage() {
   const [pwdBusy, setPwdBusy] = useState(false)
   const [pageInput, setPageInput] = useState('1')
   const [showSidebar, setShowSidebar] = useState(true)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchMatches, setSearchMatches] = useState<number[]>([])
+  const [searchIdx, setSearchIdx] = useState(0)
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
 
   // Editing state
   const [tool, setTool] = useState<EditorTool>('select')
@@ -1275,7 +1305,7 @@ export default function PdfEditorPage() {
   }
 
   // ── Export PDF ─────────────────────────────────────────────────────────────
-  const handleExport = async () => {
+  const handleExport = async (flatten = false) => {
     if (!pdf || exporting) return
     setExporting(true)
     setError(null)
@@ -1286,13 +1316,14 @@ export default function PdfEditorPage() {
         pages,
         annotations,
         decor,
+        flatten,
       })
       const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       const base = pdf.name.replace(/\.pdf$/i, '')
       a.href = url
-      a.download = `${base}-edited.pdf`
+      a.download = `${base}${flatten ? '-flat' : '-edited'}.pdf`
       document.body.appendChild(a)
       a.click()
       a.remove()
@@ -1305,6 +1336,75 @@ export default function PdfEditorPage() {
     } finally {
       setExporting(false)
     }
+  }
+
+  const handlePreviewExport = async () => {
+    if (!pdf || previewLoading) return
+    setPreviewLoading(true)
+    setError(null)
+    try {
+      const bytes = await exportAnnotatedPdf({
+        rawBytes: pdf.workingBytes,
+        pdfjsDoc: pdf.doc,
+        pages,
+        annotations,
+        decor,
+      })
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
+      if (previewUrl) URL.revokeObjectURL(previewUrl)
+      setPreviewUrl(URL.createObjectURL(blob))
+    } catch (err) {
+      console.error(err)
+      setError(t('tools.pdfEditor.exportError'))
+    } finally {
+      setPreviewLoading(false)
+    }
+  }
+
+  // ── Search across PDF pages ────────────────────────────────────────────────
+  useEffect(() => {
+    if (!pdf || !searchOpen) return
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) {
+      queueMicrotask(() => {
+        setSearchMatches([])
+        setSearchIdx(0)
+      })
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      const hits: number[] = []
+      for (let i = 0; i < pages.length; i++) {
+        const entry = pages[i]
+        if (!entry || entry.originalIndex === null) continue
+        try {
+          const p = await pdf.doc.getPage(entry.originalIndex + 1)
+          const tc = await p.getTextContent()
+          const text = tc.items.map((it) => ('str' in it ? it.str : '')).join(' ').toLowerCase()
+          if (text.includes(q)) hits.push(i)
+        } catch {
+          // ignore
+        }
+      }
+      if (cancelled) return
+      setSearchMatches(hits)
+      setSearchIdx(0)
+      if (hits.length > 0 && hits[0] !== undefined) {
+        goTo(hits[0] + 1)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [pdf, pages, searchOpen, searchQuery, goTo])
+
+  const stepSearch = (delta: number) => {
+    if (searchMatches.length === 0) return
+    const next = (searchIdx + delta + searchMatches.length) % searchMatches.length
+    setSearchIdx(next)
+    const targetPage = searchMatches[next]
+    if (targetPage !== undefined) goTo(targetPage + 1)
   }
 
   // ── Keyboard shortcuts ─────────────────────────────────────────────────────
@@ -1325,6 +1425,12 @@ export default function PdfEditorPage() {
       if (isTextField) return
 
       const mod = e.ctrlKey || e.metaKey
+      if (mod && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        setSearchOpen(true)
+        requestAnimationFrame(() => searchInputRef.current?.focus())
+        return
+      }
       if (mod && e.key.toLowerCase() === 'a') {
         // Select the text of the page only, not the whole application window
         e.preventDefault()
@@ -1695,6 +1801,20 @@ export default function PdfEditorPage() {
           <RotateCcw className="size-3.5" />
         </Button>
 
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => {
+            setSearchOpen((v) => !v)
+            requestAnimationFrame(() => searchInputRef.current?.focus())
+          }}
+          title={`${t('tools.pdfEditor.search')} (Ctrl+F)`}
+          aria-label={t('tools.pdfEditor.search')}
+          className={cn('ml-0.5', searchOpen && 'bg-[var(--color-accent-light)] text-[var(--color-accent)]')}
+        >
+          <Search className="size-3.5" />
+        </Button>
+
         {/* Right side: Export + Close */}
         <div className="ml-auto flex items-center gap-2">
           {exportNotice && (
@@ -1712,16 +1832,50 @@ export default function PdfEditorPage() {
           >
             {t('workspace.saveProject')}
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleExport}
-            disabled={exporting}
-            className="h-8 gap-1.5 px-3 text-xs"
-          >
-            <Download className="size-3.5" />
-            {exporting ? t('tools.pdfEditor.exporting') : t('tools.pdfEditor.export')}
-          </Button>
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger asChild>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={exporting || previewLoading}
+                className="h-8 gap-1.5 px-3 text-xs"
+              >
+                <Download className="size-3.5" />
+                {exporting ? t('tools.pdfEditor.exporting') : t('tools.pdfEditor.export')}
+                <ChevronDown className="size-3 opacity-80" />
+              </Button>
+            </DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content
+                align="end"
+                sideOffset={6}
+                className="z-50 min-w-[230px] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-1.5 shadow-[var(--shadow-lg)]"
+              >
+                <DropdownMenu.Item
+                  onSelect={() => void handleExport(false)}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-primary)] outline-none hover:bg-[var(--color-surface-sunken)]"
+                >
+                  <Download className="size-3.5 text-[var(--color-accent)]" />
+                  <span>{t('tools.pdfEditor.export')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item
+                  onSelect={() => void handleExport(true)}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-primary)] outline-none hover:bg-[var(--color-surface-sunken)]"
+                >
+                  <ShieldCheck className="size-3.5 text-emerald-500" />
+                  <span>{t('tools.pdfEditor.exportFlatten')}</span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Separator className="my-1 h-px bg-[var(--color-border-subtle)]" />
+                <DropdownMenu.Item
+                  onSelect={() => void handlePreviewExport()}
+                  className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-primary)] outline-none hover:bg-[var(--color-surface-sunken)]"
+                >
+                  <Eye className="size-3.5 text-[var(--color-text-secondary)]" />
+                  <span>{t('tools.pdfEditor.exportPreview')}</span>
+                </DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
         </div>
       </div>
 
@@ -2272,6 +2426,7 @@ export default function PdfEditorPage() {
                 userRotation={currentEntry.userRotation}
                 scale={scale}
                 interactive={tool === 'select' && editingTextId === null}
+                highlightQuery={searchOpen ? searchQuery : ''}
               />
 
               <DecorPreview decor={decor} pageNo={currentIndex + 1} total={pages.length} width={Math.round(vpSize.width * scale)} height={Math.round(vpSize.height * scale)} scale={scale} />
@@ -2337,6 +2492,75 @@ export default function PdfEditorPage() {
           )}
         </div>
       </div>
+
+      {/* Search bar (Ctrl+F) */}
+      {searchOpen && (
+        <div className="fixed top-28 right-6 z-40 flex items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 shadow-[var(--shadow-lg)]">
+          <Search className="size-3.5 text-[var(--color-text-tertiary)]" />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                stepSearch(e.shiftKey ? -1 : 1)
+              } else if (e.key === 'Escape') {
+                setSearchOpen(false)
+              }
+            }}
+            placeholder={t('tools.pdfEditor.searchPlaceholder')}
+            className="w-44 bg-transparent text-xs text-[var(--color-text-primary)] outline-none"
+          />
+          <span className="min-w-[44px] text-center text-[11px] tabular-nums text-[var(--color-text-tertiary)]">
+            {searchQuery.trim()
+              ? searchMatches.length > 0
+                ? `${searchIdx + 1} / ${searchMatches.length}`
+                : '0'
+              : ''}
+          </span>
+          <button type="button" onClick={() => stepSearch(-1)} disabled={searchMatches.length === 0} className="rounded p-1 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-sunken)] disabled:opacity-30">
+            <ChevronUp className="size-3.5" />
+          </button>
+          <button type="button" onClick={() => stepSearch(1)} disabled={searchMatches.length === 0} className="rounded p-1 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-sunken)] disabled:opacity-30">
+            <ChevronDown className="size-3.5" />
+          </button>
+          <button type="button" onClick={() => setSearchOpen(false)} className="rounded p-1 text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-sunken)]">
+            <X className="size-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Export preview modal */}
+      {previewUrl && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-black/75 p-4 backdrop-blur-xs">
+          <div className="mb-3 flex items-center justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2">
+            <span className="text-sm font-medium text-[var(--color-text-primary)]">{t('tools.pdfEditor.exportPreview')}</span>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => void handleExport(true)}>
+                <ShieldCheck className="size-3.5" />
+                {t('tools.pdfEditor.exportFlatten')}
+              </Button>
+              <Button size="sm" variant="primary" onClick={() => void handleExport(false)}>
+                <Download className="size-3.5" />
+                {t('tools.pdfEditor.export')}
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                onClick={() => {
+                  URL.revokeObjectURL(previewUrl)
+                  setPreviewUrl(null)
+                }}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+          </div>
+          <iframe src={previewUrl} title={t('tools.pdfEditor.exportPreview')} className="flex-1 rounded-xl border border-[var(--color-border)] bg-white" />
+        </div>
+      )}
 
       {/* Signature modal */}
       {decorDialog === 'table' && <TableDialog onCreate={insertTable} onClose={() => setDecorDialog(null)} />}

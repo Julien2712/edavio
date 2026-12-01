@@ -171,7 +171,7 @@ export function registerYtDlp(getWindow) {
 
   ipcMain.handle('ytdlp:download', async (e, opts) => {
     if (!trusted(e)) return { ok: false }
-    const { id, url, mode, height, dir, filename } = opts ?? {}
+    const { id, url, mode, height, dir, filename, playlist } = opts ?? {}
     let parsed
     try { parsed = new URL(url) } catch { return { ok: false, error: 'url' } }
     if (!/^https?:$/.test(parsed.protocol)) return { ok: false, error: 'url' }
@@ -185,28 +185,53 @@ export function registerYtDlp(getWindow) {
       : ['-f', `bv*${cap}[vcodec^=avc1]+ba[ext=m4a]/bv*${cap}+ba/b${cap}/b`, '--merge-output-format', 'mp4']
     const dlEnv = { ...(await runtimeEnv()), PYTHONUNBUFFERED: '1' }
     const titleFile = path.join(app.getPath('temp'), `edavio-${String(id).replace(/[^\w-]/g, '')}.title`)
+    const outTpl = playlist ? '%(playlist_index)02d - %(title)s.%(ext)s' : '%(id)s.%(ext)s'
     const args = [
-      '--newline', '--progress', '--color', 'never', '--no-playlist', '--no-warnings',
-      '--windows-filenames', '--no-mtime', '--file-access-retries', '30', '--retries', '10',
+      '--newline', '--progress', '--color', 'never',
+      playlist ? '--yes-playlist' : '--no-playlist',
+      '--no-warnings', '--windows-filenames', '--no-mtime', '--file-access-retries', '30', '--retries', '10',
       ...(await runtimeArgs()),
       ...(ffmpegPath ? ['--ffmpeg-location', ffmpegPath] : []),
       '--progress-template', 'download:EDAVIO_DL:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress._speed_str)s|%(progress._eta_str)s',
-      ...fmtArgs, '-P', target, '--print-to-file', 'pre_process:%(title)s', titleFile, '-o', '%(id)s.%(ext)s', '--print', 'after_move:filepath', '--', parsed.toString(),
+      '--progress-template', 'postprocess:EDAVIO_PP:%(progress.status)s',
+      ...fmtArgs, '-P', target,
+      ...(playlist ? [] : ['--print-to-file', 'pre_process:%(title)s', titleFile]),
+      '-o', outTpl, '--print', 'after_move:filepath', '--', parsed.toString(),
     ]
     const send = (data) => getWindow()?.webContents.send('ytdlp:progress', { id, ...data })
     const ansiRe = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g')
     const stripAnsi = (s) => s.replace(ansiRe, '').trim()
+    let phase = 0
+    let lastRawPct = 0
     const parseProgressLine = (line) => {
+      if (line.startsWith('EDAVIO_PP:')) {
+        const status = line.slice(10).trim()
+        if (status === 'started' || status === 'processing') {
+          send({ percent: 99, speed: undefined, eta: undefined, log: 'Finalisation (ffmpeg)…' })
+        }
+        return true
+      }
       if (!line.startsWith('EDAVIO_DL:')) return false
       const [pctStr, dlStr, totStr, estStr, speed, eta] = line.slice(10).split('|')
       const dl = parseFloat(dlStr ?? '')
       const tot = parseFloat(totStr ?? '') || parseFloat(estStr ?? '')
       const rawPct = parseFloat(pctStr ?? '')
-      const percent = Number.isFinite(rawPct)
+      const pct = Number.isFinite(rawPct)
         ? rawPct
         : (Number.isFinite(dl) && Number.isFinite(tot) && tot > 0 ? (dl / tot) * 100 : 0)
+      if (!playlist && mode === 'video') {
+        if (pct < 15 && lastRawPct > 80) phase = 1
+        lastRawPct = pct
+      }
+      const overall = playlist
+        ? pct
+        : mode === 'audio'
+          ? pct * 0.95
+          : phase === 0
+            ? pct * 0.7
+            : 70 + pct * 0.28
       send({
-        percent: Math.max(0, Math.min(100, percent)),
+        percent: Math.max(0, Math.min(99, overall)),
         speed: speed && speed.trim() !== 'NA' ? speed.trim() : undefined,
         eta: eta && eta.trim() !== 'NA' ? eta.trim() : undefined,
       })
@@ -241,7 +266,7 @@ export function registerYtDlp(getWindow) {
         }
       })
       p.on('error', () => finish({ ok: false, error: 'spawn' }))
-      p.on('close', (code, sig) => finish(code === 0 && file ? { ok: true, file: prettyRename(path.normalize(file), titleFile, filename) } : { ok: false, error: sig ? 'cancelled' : err.split('\n').filter(Boolean).pop() ?? 'failed' }))
+      p.on('close', (code, sig) => finish(code === 0 && file ? { ok: true, file: playlist ? path.normalize(file) : prettyRename(path.normalize(file), titleFile, filename) } : { ok: false, error: sig ? 'cancelled' : err.split('\n').filter(Boolean).pop() ?? 'failed' }))
     })
   })
 }

@@ -1,16 +1,59 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, Download, FolderOpen, Loader2, RefreshCw, X } from 'lucide-react'
+import { CheckCircle2, Clock, Download, FolderOpen, Loader2, RefreshCw, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
 import { cn } from '@/lib/utils'
+
+interface DownloadHistoryItem {
+  id: string
+  file: string
+  name: string
+  mode: 'video' | 'audio'
+  at: number
+}
+
+const HISTORY_KEY = 'edavio-download-history'
+
+function loadHistory(): DownloadHistoryItem[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function Seg<T extends string | number>({ v, set, items }: { v: T; set: (x: T) => void; items: [T, string][] }) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {items.map(([k, label]) => (
+        <button
+          key={String(k)}
+          type="button"
+          onClick={() => set(k)}
+          className={cn(
+            'rounded-lg border px-3 py-1.5 text-sm',
+            v === k
+              ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]'
+              : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 interface Bridge {
   status: () => Promise<{ available: boolean; version: string | null; downloads: string } | null>
   install: () => Promise<{ ok: boolean; version?: string; error?: string }>
   info: (url: string) => Promise<{ title: string; uploader: string; duration: string; thumbnail: string | null } | null>
   chooseDir: () => Promise<string | null>
-  download: (o: { id: string; url: string; mode: 'video' | 'audio'; height: number; dir?: string; filename?: string }) => Promise<{ ok: boolean; file?: string; error?: string }>
+  download: (o: { id: string; url: string; mode: 'video' | 'audio'; height: number; dir?: string; filename?: string; playlist?: boolean }) => Promise<{ ok: boolean; file?: string; error?: string }>
   cancel: (id: string) => Promise<void>
   reveal: (file: string) => Promise<void>
   onProgress: (cb: (d: { id: string; percent?: number; speed?: string; eta?: string; log?: string }) => void) => () => void
@@ -29,6 +72,8 @@ export default function DownloadPage() {
   const [height, setHeight] = useState(0)
   const [dir, setDir] = useState<string>()
   const [filename, setFilename] = useState('')
+  const [playlist, setPlaylist] = useState(false)
+  const [history, setHistory] = useState<DownloadHistoryItem[]>(() => loadHistory())
   const [job, setJob] = useState<{ id: string; percent: number; speed?: string; eta?: string; log?: string } | null>(null)
   const [result, setResult] = useState<{ ok: boolean; file?: string; error?: string } | null>(null)
   const idRef = useRef('')
@@ -58,13 +103,22 @@ export default function DownloadPage() {
   }
   const start = async () => {
     idRef.current = crypto.randomUUID(); setResult(null); setInstallError(null); setJob({ id: idRef.current, percent: 0 })
-    const r = await api!.download({ id: idRef.current, url: url.trim(), mode, height, dir, filename: filename.trim() || undefined })
+    const r = await api!.download({ id: idRef.current, url: url.trim(), mode, height, dir, filename: filename.trim() || undefined, playlist })
     setJob(null); setResult(r)
+    if (r.ok && r.file) {
+      const name = r.file.split(/[/\\]/).pop() ?? r.file
+      setHistory((prev) => {
+        const next = [{ id: idRef.current, file: r.file!, name, mode, at: Date.now() }, ...prev.filter((h) => h.file !== r.file)].slice(0, 15)
+        try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)) } catch { /* ignore quota */ }
+        return next
+      })
+    }
+  }
+  const clearHistory = () => {
+    setHistory([])
+    try { localStorage.removeItem(HISTORY_KEY) } catch { /* ignore */ }
   }
   const valid = /^https?:\/\/\S+$/i.test(url.trim())
-  const Seg = <T extends string | number>({ v, set, items }: { v: T; set: (x: T) => void; items: [T, string][] }) => (
-    <div className="flex flex-wrap gap-1.5">{items.map(([k, label]) => <button key={String(k)} type="button" onClick={() => set(k)} className={cn('rounded-lg border px-3 py-1.5 text-sm', v === k ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]' : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]')}>{label}</button>)}</div>
-  )
 
   return (
     <PlannedTool toolId="video-downloader" formats={['YouTube', 'Vimeo', 'X', 'SoundCloud', '1000+']} features={[]} hideDrop live>
@@ -93,9 +147,10 @@ export default function DownloadPage() {
           )}
           <fieldset disabled={!!job} className="space-y-4 rounded-xl border border-[var(--color-border)] p-5 text-sm text-[var(--color-text-secondary)] disabled:pointer-events-none disabled:opacity-50">
             <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('type')}</span><Seg v={mode} set={setMode} items={[['video', c('video')], ['audio', c('audio')]]} /></div>
+            <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('playlistLabel')}</span><Seg v={playlist ? 'yes' : 'no'} set={(v) => setPlaylist(v === 'yes')} items={[['no', c('singleVideo')], ['yes', c('playlist')]]} /></div>
             {mode === 'video' && <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('maxQuality')}</span><Seg v={height} set={setHeight} items={[[0, c('best')], [1080, '1080p'], [720, '720p'], [480, '480p'], [360, '360p']]} /></div>}
             <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('folder')}</span><span className="min-w-0 flex-1 truncate text-xs">{dir ?? st.downloads}</span><Button size="xs" variant="secondary" onClick={async () => { const d = await api.chooseDir(); if (d) setDir(d) }}><FolderOpen className="size-3.5" />{c('change')}</Button></div>
-            <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('filename')}</span><input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder={c('filenameAuto')} className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text-primary)] outline-none focus:border-[var(--color-accent)]" /></div>
+            {!playlist && <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('filename')}</span><input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder={c('filenameAuto')} className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text-primary)] outline-none focus:border-[var(--color-accent)]" /></div>}
           </fieldset>
           {job ? (
             <div className="rounded-xl border border-[var(--color-border)] p-4">
@@ -107,6 +162,27 @@ export default function DownloadPage() {
           {result?.ok && <div className="flex items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-sm"><CheckCircle2 className="size-5 text-emerald-600" /><span className="min-w-0 flex-1 truncate">{result.file}</span><Button size="xs" variant="secondary" onClick={() => void api.reveal(result.file!)}>{c('show')}</Button></div>}
           {result && !result.ok && result.error !== 'cancelled' && <p className="rounded-xl border border-red-500/30 bg-red-500/5 p-4 text-xs text-red-600">{c('failed')} {result.error}</p>}
           {installError && <p className="rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-xs text-red-600">{installError}</p>}
+          {history.length > 0 && (
+            <div className="rounded-xl border border-[var(--color-border)] p-4">
+              <div className="mb-2.5 flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
+                <span className="inline-flex items-center gap-1.5 font-medium"><Clock className="size-3.5" />{c('history')}</span>
+                <button type="button" onClick={clearHistory} className="inline-flex items-center gap-1 text-[var(--color-text-tertiary)] hover:text-red-500">
+                  <Trash2 className="size-3" />{c('clearHistory')}
+                </button>
+              </div>
+              <ul className="divide-y divide-[var(--color-border-subtle)]">
+                {history.map((item) => (
+                  <li key={item.id} className="flex items-center gap-3 py-2 text-xs">
+                    <span className="rounded bg-[var(--color-surface-sunken)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--color-text-tertiary)]">
+                      {item.mode === 'audio' ? 'MP3' : 'MP4'}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[var(--color-text-primary)]" title={item.file}>{item.name}</span>
+                    <Button size="xs" variant="secondary" onClick={() => void api.reveal(item.file)}>{c('show')}</Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="flex items-center justify-between text-xs text-[var(--color-text-tertiary)]"><span>{c('rights')}</span><button type="button" disabled={busyInstall || !!job} onClick={() => void install()} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] disabled:pointer-events-none disabled:opacity-50"><RefreshCw className={cn('size-3', busyInstall && 'animate-spin')} />yt-dlp {st.version} · {c('update')}</button></p>
         </div>
       )}
