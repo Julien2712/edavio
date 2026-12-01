@@ -26,13 +26,14 @@ function uniquePath(dir, base, ext) {
   while (fs.existsSync(f)) f = path.join(dir, `${base} (${++n})${ext}`)
   return f
 }
-function prettyRename(file, titleFile) {
+function prettyRename(file, titleFile, customName) {
   try {
     const title = fs.existsSync(titleFile) ? fs.readFileSync(titleFile, 'utf8').split(/\r?\n/)[0].trim() : ''
     fs.rmSync(titleFile, { force: true })
-    if (!title) return file
+    const raw = (typeof customName === 'string' && customName.trim()) ? customName.trim() : title
+    if (!raw) return file
     const dir = path.dirname(file), ext = path.extname(file)
-    for (const base of [safeName(title), asciiName(title)]) {
+    for (const base of [safeName(raw), asciiName(raw)]) {
       if (!base) continue
       const dest = uniquePath(dir, base, ext)
       try { fs.renameSync(file, dest); return dest } catch { /* try the ASCII variant */ }
@@ -170,7 +171,7 @@ export function registerYtDlp(getWindow) {
 
   ipcMain.handle('ytdlp:download', async (e, opts) => {
     if (!trusted(e)) return { ok: false }
-    const { id, url, mode, height, dir } = opts ?? {}
+    const { id, url, mode, height, dir, filename } = opts ?? {}
     let parsed
     try { parsed = new URL(url) } catch { return { ok: false, error: 'url' } }
     if (!/^https?:$/.test(parsed.protocol)) return { ok: false, error: 'url' }
@@ -228,7 +229,7 @@ export function registerYtDlp(getWindow) {
       })
       p.stderr.on('data', (d) => { err += d; const l = String(d).trim().split(/\r?\n/).pop(); if (l) send({ log: l.slice(0, 160) }) })
       p.on('error', () => finish({ ok: false, error: 'spawn' }))
-      p.on('close', (code, sig) => finish(code === 0 && file ? { ok: true, file: prettyRename(path.normalize(file), titleFile) } : { ok: false, error: sig ? 'cancelled' : err.split('\n').filter(Boolean).pop() ?? 'failed' }))
+      p.on('close', (code, sig) => finish(code === 0 && file ? { ok: true, file: prettyRename(path.normalize(file), titleFile, filename) } : { ok: false, error: sig ? 'cancelled' : err.split('\n').filter(Boolean).pop() ?? 'failed' }))
     })
   })
 }

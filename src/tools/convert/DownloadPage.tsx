@@ -10,7 +10,7 @@ interface Bridge {
   install: () => Promise<{ ok: boolean; version?: string; error?: string }>
   info: (url: string) => Promise<{ title: string; uploader: string; duration: string; thumbnail: string | null } | null>
   chooseDir: () => Promise<string | null>
-  download: (o: { id: string; url: string; mode: 'video' | 'audio'; height: number; dir?: string }) => Promise<{ ok: boolean; file?: string; error?: string }>
+  download: (o: { id: string; url: string; mode: 'video' | 'audio'; height: number; dir?: string; filename?: string }) => Promise<{ ok: boolean; file?: string; error?: string }>
   cancel: (id: string) => Promise<void>
   reveal: (file: string) => Promise<void>
   onProgress: (cb: (d: { id: string; percent?: number; speed?: string; eta?: string; log?: string }) => void) => () => void
@@ -28,6 +28,7 @@ export default function DownloadPage() {
   const [mode, setMode] = useState<'video' | 'audio'>('video')
   const [height, setHeight] = useState(0)
   const [dir, setDir] = useState<string>()
+  const [filename, setFilename] = useState('')
   const [job, setJob] = useState<{ id: string; percent: number; speed?: string; eta?: string; log?: string } | null>(null)
   const [result, setResult] = useState<{ ok: boolean; file?: string; error?: string } | null>(null)
   const idRef = useRef('')
@@ -39,10 +40,11 @@ export default function DownloadPage() {
 
   useEffect(() => {
     setMeta(null)
+    setFilename('')
     const u = url.trim()
     if (!api || !st?.available || !/^https?:\/\/\S+$/i.test(u)) return
     let live = true
-    const t = setTimeout(() => { setLoadingMeta(true); void api.info(u).then((m) => { if (live) { setMeta(m); setLoadingMeta(false) } }) }, 300)
+    const t = setTimeout(() => { setLoadingMeta(true); void api.info(u).then((m) => { if (live) { setMeta(m); if (m?.title) setFilename(m.title); setLoadingMeta(false) } }) }, 300)
     return () => { live = false; clearTimeout(t); setLoadingMeta(false) }
   }, [url, api, st?.available])
 
@@ -56,7 +58,7 @@ export default function DownloadPage() {
   }
   const start = async () => {
     idRef.current = crypto.randomUUID(); setResult(null); setInstallError(null); setJob({ id: idRef.current, percent: 0 })
-    const r = await api!.download({ id: idRef.current, url: url.trim(), mode, height, dir })
+    const r = await api!.download({ id: idRef.current, url: url.trim(), mode, height, dir, filename: filename.trim() || undefined })
     setJob(null); setResult(r)
   }
   const valid = /^https?:\/\/\S+$/i.test(url.trim())
@@ -93,6 +95,7 @@ export default function DownloadPage() {
             <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('type')}</span><Seg v={mode} set={setMode} items={[['video', c('video')], ['audio', c('audio')]]} /></div>
             {mode === 'video' && <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('maxQuality')}</span><Seg v={height} set={setHeight} items={[[0, c('best')], [1080, '1080p'], [720, '720p'], [480, '480p'], [360, '360p']]} /></div>}
             <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('folder')}</span><span className="min-w-0 flex-1 truncate text-xs">{dir ?? st.downloads}</span><Button size="xs" variant="secondary" onClick={async () => { const d = await api.chooseDir(); if (d) setDir(d) }}><FolderOpen className="size-3.5" />{c('change')}</Button></div>
+            <div className="flex items-center gap-3"><span className="w-28 shrink-0">{c('filename')}</span><input value={filename} onChange={(e) => setFilename(e.target.value)} placeholder={c('filenameAuto')} className="h-8 min-w-0 flex-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 text-xs text-[var(--color-text-primary)] outline-none focus:border-[var(--color-accent)]" /></div>
           </fieldset>
           {job ? (
             <div className="rounded-xl border border-[var(--color-border)] p-4">

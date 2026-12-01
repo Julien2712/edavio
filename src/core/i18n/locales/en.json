@@ -1283,6 +1283,8 @@
     "best": "Best",
     "folder": "Folder",
     "change": "Change",
+    "filename": "File name",
+    "filenameAuto": "Video title by default",
     "download": "Download",
     "cancel": "Cancel",
     "show": "Show",

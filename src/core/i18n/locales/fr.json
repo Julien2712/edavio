@@ -1283,6 +1283,8 @@
     "best": "Meilleure",
     "folder": "Dossier",
     "change": "Changer",
+    "filename": "Nom du fichier",
+    "filenameAuto": "Nom de la vidéo par défaut",
     "download": "Télécharger",
     "cancel": "Annuler",
     "show": "Afficher",
