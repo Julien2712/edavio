@@ -28,7 +28,7 @@ export function useTabBridge(opts: { hasContent: boolean; title?: string; getPro
   }, [id])
 
   return {
-    saveProject: () => (id ? ws.saveProject(id) : Promise.resolve()),
+    saveProject: () => (id ? ws.saveProject(id) : Promise.resolve(false)),
     openProjectFile: ws.openProjectFile,
   }
 }

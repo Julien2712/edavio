@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Upload } from 'lucide-react'
+import { isProjectFile } from '@/workspace/project'
+import { useWorkspace } from '@/workspace/WorkspaceContext'
 import { isEditorRoute } from '@/workspace/WorkspaceHost'
 
 export const ROUTES: [RegExp, string][] = [
@@ -15,6 +17,7 @@ export const ROUTES: [RegExp, string][] = [
 export function DropOpen() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const ws = useWorkspace()
   const { pathname } = useLocation()
   const [over, setOver] = useState(false)
   const enabled = !isEditorRoute(pathname) && !/^\/(convert|compress|read|pdf-tools|download)/.test(pathname)
@@ -30,13 +33,15 @@ export function DropOpen() {
       if (!hasFiles(e)) return
       e.preventDefault(); depth = 0; setOver(false)
       const file = e.dataTransfer?.files[0]
-      const route = file && ROUTES.find(([re]) => re.test(file.name))?.[1]
-      if (file && route) navigate(route, { state: { file } })
+      if (!file) return
+      if (isProjectFile(file)) { void ws.openProjectFile(file); return }
+      const route = ROUTES.find(([re]) => re.test(file.name))?.[1]
+      if (route) navigate(route, { state: { file } })
     }
     window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave)
     window.addEventListener('dragover', prevent); window.addEventListener('drop', drop)
     return () => { window.removeEventListener('dragenter', enter); window.removeEventListener('dragleave', leave); window.removeEventListener('dragover', prevent); window.removeEventListener('drop', drop) }
-  }, [enabled, navigate])
+  }, [enabled, navigate, ws])
 
   if (!over || !enabled) return null
   return (

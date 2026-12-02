@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('edavio', {
   files: {
     pending: () => ipcRenderer.invoke('files:pending'),
+    saveProject: (opts) => ipcRenderer.invoke('files:saveProject', opts),
     onOpen: (cb) => {
       const fn = (_e, items) => cb(items)
       ipcRenderer.on('files:open', fn)

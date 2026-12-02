@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { addRecent } from './recent'
 import { clearSnapshots, dropSnapshot, listSnapshots, saveSnapshot } from './recovery'
-import { KIND_ROUTE, PROJECT_EXT, downloadFile, projectBlob, readProject, type ProjectFile } from './project'
+import { KIND_ROUTE, downloadFile, projectBlob, projectFilename, readProject, type ProjectFile } from './project'
 
 export interface TabInit {
   file?: File
@@ -39,7 +39,7 @@ interface Workspace {
   registerSaver: (id: string, fn: Saver | null) => void
   clearInit: (id: string) => void
   moveTab: (id: string, before: string | null) => void
-  saveProject: (id: string) => Promise<void>
+  saveProject: (id: string) => Promise<boolean>
   openProjectFile: (file: File) => Promise<void>
   tabsRef: React.MutableRefObject<Tab[]>
   activeRef: React.MutableRefObject<string | null>
@@ -114,11 +114,19 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     else savers.current.delete(id)
   }, [])
 
-  const saveProject = useCallback(async (id: string) => {
+  const saveProject = useCallback(async (id: string): Promise<boolean> => {
     const fn = savers.current.get(id)
-    if (!fn) return
+    if (!fn) return false
     const p = await fn()
-    downloadFile(projectBlob(p), `${(p.title || 'edavio').replace(/[\\/:*?"<>|]+/g, '_')}${PROJECT_EXT}`)
+    const filename = projectFilename(p.title)
+    const bridge = (window as unknown as {
+      edavio?: { files?: { saveProject?: (opts: { filename: string; data: string }) => Promise<boolean> } }
+    }).edavio?.files
+    if (bridge?.saveProject) {
+      return bridge.saveProject({ filename, data: JSON.stringify(p) })
+    }
+    downloadFile(projectBlob(p), filename)
+    return true
   }, [])
 
   /** Drag and drop in the tab bar: put `id` before tab `before` (or last when null). */
@@ -248,7 +256,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             <div className="mt-6 flex flex-wrap justify-end gap-2">
               <Button variant="secondary" size="sm" autoFocus onClick={() => setClosing(null)}>{t('workspace.no')}</Button>
               {savers.current.has(closingTab.id) && (
-                <Button variant="outline" size="sm" onClick={() => { void saveProject(closingTab.id).then(() => { doClose(closingTab.id); setClosing(null) }) }}>
+                <Button variant="outline" size="sm" onClick={() => { void saveProject(closingTab.id).then((ok) => { if (ok) { doClose(closingTab.id); setClosing(null) } }) }}>
                   {t('workspace.saveAndClose')}
                 </Button>
               )}

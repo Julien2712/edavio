@@ -6,6 +6,7 @@ import { asciiName, safeName } from '../../electron/names.mjs'
 import fr from '@/core/i18n/locales/fr.json'
 import en from '@/core/i18n/locales/en.json'
 import { ToolRegistry } from '@/tools'
+import { projectBlob, projectFilename } from '@/workspace/project'
 
 const keys = (o: unknown, p = ''): string[] =>
   typeof o === 'object' && o !== null ? Object.entries(o).flatMap(([k, v]) => keys(v, p ? `${p}.${k}` : k)) : [p]
@@ -54,5 +55,18 @@ describe('tool registry', () => {
     expect(new Set(tools.map((t) => t.route)).size).toBe(tools.length)
     const fk = new Set(keys(fr))
     for (const t of tools) { expect(fk.has(t.nameKey), t.nameKey).toBe(true); expect(fk.has(t.descriptionKey), t.descriptionKey).toBe(true) }
+  })
+})
+
+describe('project files', () => {
+  it('always produces a clean .edavio filename without double extension', () => {
+    expect(projectFilename('Mon rapport')).toBe('Mon rapport.edavio')
+    expect(projectFilename('mon_projet.edavio')).toBe('mon_projet.edavio')
+    expect(projectFilename('a:b/c*d')).toBe('a_b_c_d.edavio')
+    expect(projectFilename('')).toBe('edavio.edavio')
+  })
+  it('serializes project blob as octet-stream so browsers do not append .json', () => {
+    const b = projectBlob({ app: 'edavio', version: 1, kind: 'pdf', title: 'Test', savedAt: '2026-01-01', data: {} })
+    expect(b.type).toBe('application/octet-stream')
   })
 })

@@ -135,9 +135,10 @@
     "fileAssociations": [
       {
         "ext": "edavio",
-        "name": "Edavio project",
-        "description": "Edavio project",
-        "role": "Editor"
+        "name": "Edavio.Project",
+        "description": "Edavio Project",
+        "role": "Editor",
+        "rank": "Owner"
       },
       {
         "ext": "pdf",

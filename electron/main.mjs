@@ -1,9 +1,10 @@
 import { app, BrowserWindow, dialog, net, protocol, session, shell } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { registerYtDlp } from './ytdlp.mjs'
 import { setupAutoUpdate } from './updater.mjs'
-import { setupOpenFiles } from './openfiles.mjs'
+import { ensureEdavioFileAssociation, setupOpenFiles } from './openfiles.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DEV_URL = 'http://127.0.0.1:5173'
@@ -62,6 +63,13 @@ function createWindow() {
   })
 
   if (isDev) {
+    let fellBack = false
+    win.webContents.on('did-fail-load', (_e, _code, _desc, validatedURL, isMainFrame) => {
+      if (!fellBack && isMainFrame && validatedURL.startsWith(DEV_URL) && fs.existsSync(path.join(DIST, 'index.html'))) {
+        fellBack = true
+        void win.loadURL('app://edavio/index.html')
+      }
+    })
     void win.loadURL(DEV_URL)
   } else {
     void win.loadURL('app://edavio/index.html')
@@ -83,6 +91,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     registerYtDlp(() => BrowserWindow.getAllWindows()[0])
     setupOpenFiles(() => BrowserWindow.getAllWindows()[0])
+    void ensureEdavioFileAssociation()
     setupAutoUpdate(() => BrowserWindow.getAllWindows()[0])
     protocol.handle('app', (req) => {
       const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'

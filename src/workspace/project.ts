@@ -22,6 +22,11 @@ export const KIND_ROUTE: Record<ProjectKind, string> = {
 
 export const isProjectFile = (f: File) => f.name.toLowerCase().endsWith(PROJECT_EXT)
 
+export function projectFilename(title?: string): string {
+  const clean = (title || 'edavio').trim().replace(/[\\/:*?"<>|]+/g, '_') || 'edavio'
+  return clean.toLowerCase().endsWith(PROJECT_EXT) ? clean : `${clean}${PROJECT_EXT}`
+}
+
 export async function readProject(file: File): Promise<ProjectFile> {
   const parsed = JSON.parse(await file.text()) as ProjectFile
   if (parsed?.app !== 'edavio' || !parsed.kind || !(parsed.kind in KIND_ROUTE)) throw new Error('Invalid Edavio project')
@@ -29,7 +34,7 @@ export async function readProject(file: File): Promise<ProjectFile> {
 }
 
 export function projectBlob(p: ProjectFile): Blob {
-  return new Blob([JSON.stringify(p)], { type: 'application/json' })
+  return new Blob([JSON.stringify(p)], { type: 'application/octet-stream' })
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
