@@ -1,9 +1,16 @@
 // Sandboxed preload (CommonJS). Exposes only the video-download bridge.
-const { contextBridge, ipcRenderer } = require('electron')
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('edavio', {
   files: {
     pending: () => ipcRenderer.invoke('files:pending'),
+    // Real path of a file the user picked or dropped. Empty for in-memory File objects.
+    rememberFile: (file) => {
+      let filePath = ''
+      try { filePath = webUtils.getPathForFile(file) || '' } catch { filePath = '' }
+      if (!filePath) return Promise.resolve('')
+      return ipcRenderer.invoke('files:remember', filePath)
+    },
     saveProject: (opts) => ipcRenderer.invoke('files:saveProject', opts),
     onOpen: (cb) => {
       const fn = (_e, items) => cb(items)

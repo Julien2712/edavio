@@ -34,7 +34,18 @@ export function DropOpen() {
       e.preventDefault(); depth = 0; setOver(false)
       const file = e.dataTransfer?.files[0]
       if (!file) return
-      if (isProjectFile(file)) { void ws.openProjectFile(file); return }
+      if (isProjectFile(file)) {
+        const item = e.dataTransfer?.items?.[0] as (DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }) | undefined
+        void (async () => {
+          let handle: FileSystemFileHandle | undefined
+          try {
+            const h = await item?.getAsFileSystemHandle?.()
+            if (h?.kind === 'file') handle = h as FileSystemFileHandle
+          } catch { /* browser without the file-system API */ }
+          await ws.openProjectFile(file, handle ? { handle } : undefined)
+        })()
+        return
+      }
       const route = ROUTES.find(([re]) => re.test(file.name))?.[1]
       if (route) navigate(route, { state: { file } })
     }

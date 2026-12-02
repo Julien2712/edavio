@@ -8,6 +8,7 @@ const MOD = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) 
 const FIXED: { key: string; items: { keys: string[]; label: string }[] }[] = [
   { key: 'editing', items: [
     { keys: [MOD, 'S'], label: 'save' },
+    { keys: [MOD, 'Shift', 'S'], label: 'saveAs' },
     { keys: [MOD, 'Z'], label: 'undo' },
     { keys: [MOD, 'Shift', 'Z'], label: 'redo' },
     { keys: [MOD, 'C / V / X'], label: 'clipboard' },

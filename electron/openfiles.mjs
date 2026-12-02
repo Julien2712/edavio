@@ -10,13 +10,17 @@ const MAX = 200 * 1024 * 1024
 const PROG_ID = 'Edavio.Project'
 let pending = []
 let ready = false
+/** Paths this session may overwrite without asking again (opened or saved by the user). */
+const allowed = new Set()
 
 const fromArgv = (argv) => argv.slice(1).filter((a) => !a.startsWith('-') && EXT.test(a) && fs.existsSync(a))
 
 function read(file) {
   try {
     if (fs.statSync(file).size > MAX) return null
-    return { name: path.basename(file), data: new Uint8Array(fs.readFileSync(file)) }
+    const resolved = path.resolve(file)
+    if (resolved.toLowerCase().endsWith('.edavio')) allowed.add(resolved)
+    return { name: path.basename(file), path: resolved, data: new Uint8Array(fs.readFileSync(file)) }
   } catch { return null }
 }
 
@@ -101,19 +105,37 @@ export function setupOpenFiles(getWindow) {
   app.on('second-instance', (_e, argv) => push(fromArgv(argv)))
   app.on('open-file', (e, file) => { e.preventDefault(); push([file]) })
   ipcMain.handle('files:pending', () => { ready = true; const p = pending; pending = []; return p })
-  ipcMain.handle('files:saveProject', async (_e, { filename, data }) => {
+  ipcMain.handle('files:remember', (_e, filePath) => {
+    const resolved = path.resolve(String(filePath || ''))
+    if (!resolved.toLowerCase().endsWith('.edavio') || !fs.existsSync(resolved)) return ''
+    allowed.add(resolved)
+    return resolved
+  })
+  ipcMain.handle('files:saveProject', async (_e, { filename, data, filePath, saveAs }) => {
     const win = getWindow()
     const base = String(filename || 'edavio.edavio').replace(/[\\/:*?"<>|]+/g, '_')
-    const defaultPath = /\.edavio$/i.test(base) ? base : `${base}.edavio`
+    const named = /\.edavio$/i.test(base) ? base : `${base}.edavio`
+    const known = typeof filePath === 'string' && filePath ? path.resolve(filePath) : ''
+    if (!saveAs && known && allowed.has(known)) {
+      try {
+        await fs.promises.writeFile(known, String(data), 'utf8')
+        return { ok: true, filePath: known }
+      } catch (err) {
+        console.error('[openfiles] overwrite:', err)
+      }
+    }
     const isFr = app.getLocale().toLowerCase().startsWith('fr')
+    const defaultPath = known ? path.join(path.dirname(known), named) : named
     const opts = {
+      title: isFr ? 'Enregistrer sous' : 'Save as',
       defaultPath,
       filters: [{ name: isFr ? 'Projet Edavio' : 'Edavio Project', extensions: ['edavio'] }],
     }
     const res = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
-    if (res.canceled || !res.filePath) return false
-    const out = /\.edavio$/i.test(res.filePath) ? res.filePath : `${res.filePath}.edavio`
+    if (res.canceled || !res.filePath) return { ok: false }
+    const out = path.resolve(/\.edavio$/i.test(res.filePath) ? res.filePath : `${res.filePath}.edavio`)
     await fs.promises.writeFile(out, String(data), 'utf8')
-    return true
+    allowed.add(out)
+    return { ok: true, filePath: out }
   })
 }

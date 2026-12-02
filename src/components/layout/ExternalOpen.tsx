@@ -4,7 +4,7 @@ import { isProjectFile } from '@/workspace/project'
 import { useWorkspace } from '@/workspace/WorkspaceContext'
 import { ROUTES } from './DropOpen'
 
-interface Incoming { name: string; data: Uint8Array }
+interface Incoming { name: string; data: Uint8Array; path?: string }
 interface Bridge { files?: { pending: () => Promise<Incoming[]>; onOpen: (cb: (i: Incoming[]) => void) => () => void } }
 
 /** Desktop app: files opened with Edavio from the system (double click, "Open with…") land in the right editor. */
@@ -17,7 +17,7 @@ export function ExternalOpen() {
     const handle = (items: Incoming[]) => {
       for (const it of items) {
         const file = new File([it.data as BlobPart], it.name)
-        if (isProjectFile(file)) { void ws.openProjectFile(file); continue }
+        if (isProjectFile(file)) { void ws.openProjectFile(file, it.path ? { path: it.path } : undefined); continue }
         const route = ROUTES.find(([re]) => re.test(it.name))?.[1]
         if (route) navigate(route, { state: { file } })
       }

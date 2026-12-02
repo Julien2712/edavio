@@ -39,8 +39,9 @@ interface Workspace {
   registerSaver: (id: string, fn: Saver | null) => void
   clearInit: (id: string) => void
   moveTab: (id: string, before: string | null) => void
-  saveProject: (id: string) => Promise<boolean>
-  openProjectFile: (file: File) => Promise<void>
+  /** Writes the project. Without a known location (or with saveAs), opens Save As. */
+  saveProject: (id: string, opts?: { saveAs?: boolean }) => Promise<boolean>
+  openProjectFile: (file: File, origin?: { path?: string; handle?: FileSystemFileHandle }) => Promise<void>
   tabsRef: React.MutableRefObject<Tab[]>
   activeRef: React.MutableRefObject<string | null>
 }
@@ -56,6 +57,23 @@ export function useWorkspace(): Workspace {
 
 let counter = 0
 
+type PermHandle = FileSystemFileHandle & {
+  queryPermission?: (desc: { mode: 'readwrite' }) => Promise<PermissionState>
+  requestPermission?: (desc: { mode: 'readwrite' }) => Promise<PermissionState>
+}
+
+async function writeProjectHandle(handle: FileSystemFileHandle, blob: Blob) {
+  const h = handle as PermHandle
+  const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted'
+  if (perm !== 'granted') {
+    const next = h.requestPermission ? await h.requestPermission({ mode: 'readwrite' }) : 'denied'
+    if (next !== 'granted') throw new DOMException('Permission denied', 'NotAllowedError')
+  }
+  const writable = await handle.createWritable()
+  await writable.write(blob)
+  await writable.close()
+}
+
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -65,6 +83,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const tabsRef = useRef<Tab[]>([])
   const activeRef = useRef<string | null>(null)
   const savers = useRef(new Map<string, Saver>())
+  /** Desktop: absolute path of the .edavio file this tab is saved to. */
+  const locations = useRef(new Map<string, string>())
+  /** Browser: file handle from Save As or from a dropped .edavio. */
+  const handles = useRef(new Map<string, FileSystemFileHandle>())
+  const saving = useRef(new Set<string>())
+
+  const forget = (id: string) => {
+    savers.current.delete(id)
+    locations.current.delete(id)
+    handles.current.delete(id)
+  }
 
   const setTabsSync = useCallback((next: Tab[]) => {
     tabsRef.current = next
@@ -87,7 +116,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // an empty tab of the same editor is reused (replaced in place) rather than piling up
     const empty = init ? list.findIndex((x) => x.route === route && !x.hasContent && !x.init) : -1
     if (empty >= 0) {
-      savers.current.delete(list[empty]!.id)
+      forget(list[empty]!.id)
       setTabsSync(list.map((x, i) => (i === empty ? tab : x)))
     } else setTabsSync([...list, tab])
     setActive(id)
@@ -114,19 +143,62 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     else savers.current.delete(id)
   }, [])
 
-  const saveProject = useCallback(async (id: string): Promise<boolean> => {
+  const saveProject = useCallback(async (id: string, opts?: { saveAs?: boolean }): Promise<boolean> => {
+    if (saving.current.has(id)) return false
     const fn = savers.current.get(id)
     if (!fn) return false
-    const p = await fn()
-    const filename = projectFilename(p.title)
-    const bridge = (window as unknown as {
-      edavio?: { files?: { saveProject?: (opts: { filename: string; data: string }) => Promise<boolean> } }
-    }).edavio?.files
-    if (bridge?.saveProject) {
-      return bridge.saveProject({ filename, data: JSON.stringify(p) })
+    saving.current.add(id)
+    try {
+      const bridge = (window as unknown as {
+        edavio?: { files?: {
+          saveProject?: (o: { filename: string; data: string; filePath?: string; saveAs?: boolean }) => Promise<boolean | { ok: boolean; filePath?: string }>
+        } }
+      }).edavio?.files
+      const tab = tabsRef.current.find((x) => x.id === id)
+      const existing = opts?.saveAs ? undefined : handles.current.get(id)
+      // Open Save As in the same turn as Ctrl+S, before any await, so the browser still treats it as a user gesture.
+      const showSaveFilePicker = (window as Window & {
+        showSaveFilePicker?: (opts: { suggestedName?: string; types?: { description?: string; accept: Record<string, string[]> }[] }) => Promise<FileSystemFileHandle>
+      }).showSaveFilePicker
+      let picked: FileSystemFileHandle | undefined
+      if (!bridge?.saveProject && !existing && showSaveFilePicker) {
+        try {
+          picked = await showSaveFilePicker({
+            suggestedName: projectFilename(tab?.title),
+            types: [{ description: 'Edavio', accept: { 'application/octet-stream': ['.edavio'] } }],
+          })
+        } catch (e) {
+          if ((e as DOMException)?.name === 'AbortError') return false
+        }
+      }
+      const p = await fn()
+      const filename = projectFilename(p.title)
+      const data = JSON.stringify(p)
+      if (bridge?.saveProject) {
+        const res = await bridge.saveProject({ filename, data, filePath: locations.current.get(id), saveAs: !!opts?.saveAs })
+        if (typeof res === 'boolean') return res
+        if (res?.ok && res.filePath) locations.current.set(id, res.filePath)
+        return !!res?.ok
+      }
+      const blob = projectBlob(p)
+      if (picked) {
+        await writeProjectHandle(picked, blob)
+        handles.current.set(id, picked)
+        return true
+      }
+      if (existing) {
+        try {
+          await writeProjectHandle(existing, blob)
+          return true
+        } catch (e) {
+          if ((e as DOMException)?.name === 'AbortError') return false
+        }
+      }
+      downloadFile(blob, filename)
+      return true
+    } finally {
+      saving.current.delete(id)
     }
-    downloadFile(projectBlob(p), filename)
-    return true
   }, [])
 
   /** Drag and drop in the tab bar: put `id` before tab `before` (or last when null). */
@@ -145,7 +217,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const idx = list.findIndex((x) => x.id === id)
     if (idx < 0) return
     const next = list.filter((x) => x.id !== id)
-    savers.current.delete(id)
+    forget(id)
     void dropSnapshot(id)
     setTabsSync(next)
     if (activeRef.current === id) {
@@ -167,7 +239,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!targets.length) return
     if (targets.some((x) => x.hasContent) && !window.confirm(t('workspace.closeManyConfirm', { count: targets.filter((x) => x.hasContent).length }))) return
     const keep = tabsRef.current.filter((x) => !ids.includes(x.id))
-    for (const x of targets) { savers.current.delete(x.id); void dropSnapshot(x.id) }
+    for (const x of targets) { forget(x.id); void dropSnapshot(x.id) }
     setTabsSync(keep)
     if (activeRef.current && ids.includes(activeRef.current)) {
       const next = keep[keep.length - 1]
@@ -176,9 +248,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }, [navigate, setActive, setTabsSync, t])
 
-  const openProjectFile = useCallback(async (file: File) => {
+  const openProjectFile = useCallback(async (file: File, origin?: { path?: string; handle?: FileSystemFileHandle }) => {
     const project = await readProject(file)
-    open(KIND_ROUTE[project.kind], { project })
+    let loc = origin?.path || ''
+    if (!loc) {
+      const remember = (window as unknown as { edavio?: { files?: { rememberFile?: (f: File) => Promise<string> } } }).edavio?.files?.rememberFile
+      if (remember) { try { loc = await remember(file) } catch { loc = '' } }
+    }
+    const id = open(KIND_ROUTE[project.kind], { project })
+    if (loc) locations.current.set(id, loc)
+    else if (origin?.handle) handles.current.set(id, origin.handle)
     navigate(KIND_ROUTE[project.kind])
   }, [navigate, open])
 
@@ -207,6 +286,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (list.length) navigate(KIND_ROUTE[list[list.length - 1]!.kind])
   }, [recoverable, navigate, open])
   const discardAll = useCallback(() => { setRecoverable([]); void clearSnapshots() }, [])
+
+  // Ctrl+S saves the active document where it already lives; otherwise Save As. Ctrl+Shift+S always asks.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
+      const id = activeRef.current
+      const tab = id ? tabsRef.current.find((x) => x.id === id) : undefined
+      if (!id || !tab?.hasContent || !savers.current.has(id)) return
+      e.preventDefault()
+      e.stopPropagation()
+      void saveProject(id, { saveAs: e.shiftKey })
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [saveProject])
 
   // browser / window close
   useEffect(() => {
