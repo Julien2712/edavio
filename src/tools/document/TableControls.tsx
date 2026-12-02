@@ -39,7 +39,7 @@ function getEditorInnerWidth(editor: HTMLElement): number {
 }
 
 /** Maps every cell in a table to its logical grid coordinates, respecting colSpan and rowSpan. */
-export function getCellGrid(table: HTMLTableElement): { map: Map<HTMLTableCellElement, CellGridPos>; colCount: number } {
+function getCellGrid(table: HTMLTableElement): { map: Map<HTMLTableCellElement, CellGridPos>; colCount: number } {
   const map = new Map<HTMLTableCellElement, CellGridPos>()
   const occupied = new Set<string>()
   const rows = Array.from(table.rows)
@@ -62,7 +62,7 @@ export function getCellGrid(table: HTMLTableElement): { map: Map<HTMLTableCellEl
 }
 
 /** Ensures the table uses fixed layout and a percentage-based <colgroup>, returning column percentages. */
-export function ensureColGroup(table: HTMLTableElement): number[] {
+function ensureColGroup(table: HTMLTableElement): number[] {
   const { map, colCount } = getCellGrid(table)
   if (colCount === 0) return []
 
@@ -182,7 +182,8 @@ interface Props {
 export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   const { t } = useTranslation()
   const [guide, setGuide] = useState<GuideLine | null>(null)
-  const [activeBox, setActiveBox] = useState<TableBox | null>(null)
+  const [activeRect, setActiveRect] = useState<TableRect | null>(null)
+  const activeRef = useRef<{ table: HTMLTableElement; cell: HTMLTableCellElement | null } | null>(null)
   const draggingRef = useRef(false)
 
   const toOverlayGuide = useCallback((target: HoverTarget): GuideLine | null => {
@@ -198,19 +199,21 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   const refreshActiveBox = useCallback(() => {
     const editor = editorRef.current
     const wrap = wrapperRef.current
-    if (!editor || !wrap) { setActiveBox(null); return }
+    if (!editor || !wrap) { activeRef.current = null; setActiveRect(null); return }
     const sel = window.getSelection()
     const anchor = sel?.anchorNode
     const el = anchor instanceof Element ? anchor : anchor?.parentElement
     const cell = el?.closest('td, th') as HTMLTableCellElement | null
     const table = cell?.closest('table') as HTMLTableElement | null
     if (!table || !editor.contains(table)) {
-      setActiveBox(null)
+      activeRef.current = null
+      setActiveRect(null)
       return
     }
+    activeRef.current = { table, cell }
     const wr = wrap.getBoundingClientRect()
     const tr = table.getBoundingClientRect()
-    setActiveBox({ table, cell, left: tr.left - wr.left, top: tr.top - wr.top, width: tr.width, height: tr.height })
+    setActiveRect({ left: tr.left - wr.left, top: tr.top - wr.top, width: tr.width, height: tr.height })
   }, [editorRef, wrapperRef])
 
   // Track caret inside tables
@@ -243,7 +246,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
       const wr = wrap.getBoundingClientRect()
       const tr = table.getBoundingClientRect()
       setGuide({ orientation: 'vertical', left: tr.right - wr.left, top: tr.top - wr.top, length: tr.height })
-      setActiveBox((prev) => (prev?.table === table ? { ...prev, left: tr.left - wr.left, top: tr.top - wr.top, width: tr.width, height: tr.height } : prev))
+      if (activeRef.current?.table === table) {
+        setActiveRect({ left: tr.left - wr.left, top: tr.top - wr.top, width: tr.width, height: tr.height })
+      }
     }
 
     const onUp = () => {
@@ -351,7 +356,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
         const tr = table.getBoundingClientRect()
         const rr = row.getBoundingClientRect()
         setGuide({ orientation: 'horizontal', left: tr.left - wr.left, top: rr.bottom - wr.top, length: tr.width })
-        setActiveBox((prev) => (prev?.table === table ? { ...prev, left: tr.left - wr.left, top: tr.top - wr.top, width: tr.width, height: tr.height } : prev))
+        if (activeRef.current?.table === table) {
+          setActiveRect({ left: tr.left - wr.left, top: tr.top - wr.top, width: tr.width, height: tr.height })
+        }
       }
 
       const onUp = () => {
@@ -379,8 +386,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   }, [editorRef, wrapperRef, toOverlayGuide, startTableWidthDrag, refreshActiveBox, onMutate])
 
   const addRow = () => {
-    if (!activeBox) return
-    const { table, cell } = activeBox
+    const active = activeRef.current
+    if (!active) return
+    const { table, cell } = active
     const { colCount } = getCellGrid(table)
     const curRow = cell?.closest('tr') ?? table.rows[table.rows.length - 1]
     const parent = curRow?.parentElement ?? table.tBodies[0] ?? table
@@ -401,8 +409,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   }
 
   const deleteRow = () => {
-    if (!activeBox) return
-    const { table, cell } = activeBox
+    const active = activeRef.current
+    if (!active) return
+    const { table, cell } = active
     const curRow = cell?.closest('tr')
     if (!curRow) return
     if (table.rows.length <= 1) {
@@ -415,8 +424,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   }
 
   const addCol = () => {
-    if (!activeBox) return
-    const { table, cell } = activeBox
+    const active = activeRef.current
+    if (!active) return
+    const { table, cell } = active
     const pcts = ensureColGroup(table)
     const { map } = getCellGrid(table)
     const pos = cell ? map.get(cell) : undefined
@@ -442,8 +452,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   }
 
   const deleteCol = () => {
-    if (!activeBox) return
-    const { table, cell } = activeBox
+    const active = activeRef.current
+    if (!active) return
+    const { table, cell } = active
     const pcts = ensureColGroup(table)
     if (pcts.length <= 1) {
       table.remove()
@@ -470,8 +481,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   }
 
   const resetWidth = () => {
-    if (!activeBox) return
-    const { table } = activeBox
+    const active = activeRef.current
+    if (!active) return
+    const { table } = active
     const pcts = ensureColGroup(table)
     table.style.width = '100%'
     applyColPcts(table, pcts.map(() => 100 / Math.max(1, pcts.length)))
@@ -480,9 +492,11 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
   }
 
   const deleteTable = () => {
-    if (!activeBox) return
-    activeBox.table.remove()
-    setActiveBox(null)
+    const active = activeRef.current
+    if (!active) return
+    active.table.remove()
+    activeRef.current = null
+    setActiveRect(null)
     onMutate()
   }
 
@@ -493,18 +507,18 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
           style={
             guide.orientation === 'vertical'
               ? { left: guide.left - 1, top: guide.top, width: 2, height: guide.length }
-              : { left: guide.left, top: guide.top - 1, width: guide.width, height: 2 }
+              : { left: guide.left, top: guide.top - 1, width: guide.length, height: 2 }
           }
           className="absolute z-20 bg-indigo-500/80"
         />
       )}
 
-      {activeBox && (
+      {activeRect && (
         <>
           {/* Contextual mini-toolbar above the active table */}
           <div
             onMouseDown={(e) => e.preventDefault()}
-            style={{ left: Math.max(8, activeBox.left), top: Math.max(4, activeBox.top - 32) }}
+            style={{ left: Math.max(8, activeRect.left), top: Math.max(4, activeRect.top - 32) }}
             className="pointer-events-auto absolute z-30 flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white/95 px-1.5 py-0.5 text-[11px] font-medium text-zinc-700 shadow-md backdrop-blur-sm"
           >
             <button type="button" onClick={addRow} title={t('tools.documentEditor.addRow')} className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-zinc-100">
@@ -535,9 +549,9 @@ export function TableOverlay({ editorRef, wrapperRef, onMutate }: Props) {
             onMouseDown={(e) => {
               e.preventDefault()
               e.stopPropagation()
-              startTableWidthDrag(activeBox.table, e.clientX)
+              if (activeRef.current) startTableWidthDrag(activeRef.current.table, e.clientX)
             }}
-            style={{ left: activeBox.left + activeBox.width - 5, top: activeBox.top + activeBox.height - 5 }}
+            style={{ left: activeRect.left + activeRect.width - 5, top: activeRect.top + activeRect.height - 5 }}
             className="pointer-events-auto absolute z-30 size-2.5 cursor-ew-resize rounded-xs border border-white bg-indigo-600 shadow-sm hover:scale-125"
           />
         </>
