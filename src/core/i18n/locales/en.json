@@ -296,7 +296,16 @@
       "insertTable": "Insert table",
       "insertLink": "Insert link",
       "insertDivider": "Insert divider",
-      "clearFormat": "Clear formatting"
+      "clearFormat": "Clear formatting",
+      "addRow": "Add row",
+      "deleteRow": "Delete row",
+      "addCol": "Add column",
+      "deleteCol": "Delete column",
+      "rowShort": "Row",
+      "colShort": "Col",
+      "resetTableWidth": "Reset table width (100%)",
+      "deleteTable": "Delete table",
+      "resizeTableHint": "Drag to resize table width"
     },
     "spreadsheetEditor": {
       "name": "Spreadsheet Editor",

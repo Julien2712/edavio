@@ -4,6 +4,7 @@ import {
   BorderStyle,
   Document,
   HeadingLevel,
+  HeightRule,
   ImageRun,
   Packer,
   Paragraph,
@@ -458,14 +459,42 @@ function elementToDocxBlocks(el: HTMLElement): (Paragraph | Table)[] {
   }
 
   if (tag === 'TABLE') {
+    const rawW = el.style.width.trim()
+    const pxMatch = rawW.match(/^([\d.]+)px$/i)
+    const pctMatch = rawW.match(/^([\d.]+)%$/i)
+    const PAGE_CONTENT_TWIPS = 9000 // ~6.25 in printable width
+    const tableWidth = pxMatch
+      ? { size: Math.max(1200, Math.round(Number(pxMatch[1]) * 15)), type: WidthType.DXA }
+      : { size: pctMatch ? Math.min(100, Math.max(10, Math.round(Number(pctMatch[1])))) : 100, type: WidthType.PERCENTAGE }
+    const totalTwips = pxMatch
+      ? Math.max(1200, Math.round(Number(pxMatch[1]) * 15))
+      : Math.round((tableWidth.size / 100) * PAGE_CONTENT_TWIPS)
+
+    const colPcts = Array.from(el.querySelectorAll('colgroup > col')).map((c) =>
+      parseFloat((c as HTMLElement).style.width || '0'),
+    )
+    const validColPcts = colPcts.length > 0 && colPcts.every((p) => p > 0)
+    const colSum = validColPcts ? colPcts.reduce((a, b) => a + b, 0) : 0
+    const columnWidths = validColPcts
+      ? colPcts.map((p) => Math.max(480, Math.round((p / colSum) * totalTwips)))
+      : undefined
+
     const rows: TableRow[] = []
     for (const tr of el.querySelectorAll('tr')) {
       const cells: TableCell[] = []
+      let colIdx = 0
       for (const cell of tr.querySelectorAll('th, td')) {
         const cellEl = cell as HTMLElement
         const isHeader = cellEl.tagName.toUpperCase() === 'TH'
+        const span = Math.max(1, Number(cellEl.getAttribute('colspan')) || 1)
+        const cellTwips = columnWidths
+          ? columnWidths.slice(colIdx, colIdx + span).reduce((a, b) => a + b, 0)
+          : undefined
+        colIdx += span
         cells.push(
           new TableCell({
+            ...(cellTwips ? { width: { size: cellTwips, type: WidthType.DXA } } : {}),
+            ...(span > 1 ? { columnSpan: span } : {}),
             children: [
               new Paragraph({
                 alignment: getAlignment(cellEl),
@@ -475,12 +504,21 @@ function elementToDocxBlocks(el: HTMLElement): (Paragraph | Table)[] {
           }),
         )
       }
-      if (cells.length > 0) rows.push(new TableRow({ children: cells }))
+      if (cells.length > 0) {
+        const hPx = parseFloat((tr as HTMLElement).style.height || '0')
+        rows.push(
+          new TableRow({
+            ...(hPx > 0 ? { height: { value: Math.round(hPx * 15), rule: HeightRule.ATLEAST } } : {}),
+            children: cells,
+          }),
+        )
+      }
     }
     if (rows.length === 0) return []
     return [
       new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
+        width: tableWidth,
+        ...(columnWidths ? { columnWidths } : {}),
         rows,
       }),
     ]

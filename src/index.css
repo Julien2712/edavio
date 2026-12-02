@@ -287,6 +287,7 @@ textarea,
 .doc-editor-content table {
   border-collapse: collapse;
   width: 100%;
+  max-width: 100%;
   margin: 0.75rem 0;
 }
 .doc-editor-content th,
@@ -294,6 +295,9 @@ textarea,
   border: 1px solid #d4d4d8;
   padding: 0.45rem 0.65rem;
   text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: top;
 }
 .doc-editor-content th {
   background: #f4f4f5;

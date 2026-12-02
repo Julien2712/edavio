@@ -44,6 +44,7 @@ import {
   stripExtension,
   type DocFormat,
 } from './docFormats'
+import { TableOverlay } from './TableControls'
 
 const TEXT_COLORS = ['#18181b', '#4f46e5', '#0284c7', '#059669', '#d97706', '#dc2626', '#71717a']
 const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa']
@@ -213,6 +214,7 @@ export default function DocumentEditorPage() {
   })
 
   const editorRef = useRef<HTMLDivElement>(null)
+  const wrapperRef = useRef<HTMLDivElement>(null)
   const openFileInputRef = useRef<HTMLInputElement>(null)
   const insertImageInputRef = useRef<HTMLInputElement>(null)
   const pendingHtmlRef = useRef<string | null>(null)
@@ -358,7 +360,7 @@ export default function DocumentEditorPage() {
 
   const handleInsertTable = useCallback(() => {
     const tableHtml =
-      '<table><thead><tr><th>Colonne 1</th><th>Colonne 2</th><th>Colonne 3</th></tr></thead><tbody><tr><td>Cellule</td><td>Cellule</td><td>Cellule</td></tr><tr><td>Cellule</td><td>Cellule</td><td>Cellule</td></tr></tbody></table><p><br /></p>'
+      '<table style="width:100%;table-layout:fixed"><colgroup><col style="width:33.33%"><col style="width:33.33%"><col style="width:33.34%"></colgroup><thead><tr><th>Colonne 1</th><th>Colonne 2</th><th>Colonne 3</th></tr></thead><tbody><tr><td>Cellule</td><td>Cellule</td><td>Cellule</td></tr><tr><td>Cellule</td><td>Cellule</td><td>Cellule</td></tr></tbody></table><p><br /></p>'
     exec('insertHTML', tableHtml)
   }, [exec])
 
@@ -698,15 +700,18 @@ export default function DocumentEditorPage() {
 
       {/* ── Page canvas ── */}
       <div className="flex-1 overflow-y-auto bg-[var(--color-surface-sunken)] px-4 py-8 sm:px-8 print:bg-white print:p-0">
-        <div
-          ref={editorRef}
-          contentEditable
-          suppressContentEditableWarning
-          onInput={updateStatsAndFormats}
-          onKeyUp={updateStatsAndFormats}
-          onMouseUp={updateStatsAndFormats}
-          className="doc-editor-content mx-auto min-h-[1050px] w-full max-w-[794px] rounded-sm bg-white px-12 py-14 text-[15px] leading-relaxed text-zinc-900 shadow-[var(--shadow-xl)] focus:outline-none sm:px-16 print:min-h-0 print:max-w-none print:p-0 print:shadow-none"
-        />
+        <div ref={wrapperRef} className="relative mx-auto w-full max-w-[794px] print:max-w-none">
+          <div
+            ref={editorRef}
+            contentEditable
+            suppressContentEditableWarning
+            onInput={updateStatsAndFormats}
+            onKeyUp={updateStatsAndFormats}
+            onMouseUp={updateStatsAndFormats}
+            className="doc-editor-content min-h-[1050px] w-full rounded-sm bg-white px-12 py-14 text-[15px] leading-relaxed text-zinc-900 shadow-[var(--shadow-xl)] focus:outline-none sm:px-16 print:min-h-0 print:p-0 print:shadow-none"
+          />
+          <TableOverlay editorRef={editorRef} wrapperRef={wrapperRef} onMutate={updateStatsAndFormats} />
+        </div>
       </div>
 
       <input

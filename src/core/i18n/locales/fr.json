@@ -296,7 +296,16 @@
       "insertTable": "Insérer un tableau",
       "insertLink": "Insérer un lien",
       "insertDivider": "Insérer un séparateur",
-      "clearFormat": "Effacer la mise en forme"
+      "clearFormat": "Effacer la mise en forme",
+      "addRow": "Ajouter une ligne",
+      "deleteRow": "Supprimer la ligne",
+      "addCol": "Ajouter une colonne",
+      "deleteCol": "Supprimer la colonne",
+      "rowShort": "Ligne",
+      "colShort": "Col",
+      "resetTableWidth": "Réinitialiser la largeur du tableau (100 %)",
+      "deleteTable": "Supprimer le tableau",
+      "resizeTableHint": "Glisser pour ajuster la largeur du tableau"
     },
     "spreadsheetEditor": {
       "name": "Éditeur de feuilles de calcul",
