@@ -1679,34 +1679,11 @@ export default function PdfEditorPage() {
         </Button>
 
         <div className="mx-1 flex min-w-0 items-center gap-2">
-          <FileText className="size-4 shrink-0 text-[var(--color-accent)]" />
+          <FileText size={18} className="shrink-0 text-[var(--color-accent)]" />
           <span className="truncate text-sm font-medium text-[var(--color-text-primary)]">
             {pdf ? formatFileName(pdf.name) : ''}
           </span>
         </div>
-
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => openFileInputRef.current?.click()}
-          title={t('tools.pdfEditor.openAnother')}
-          aria-label={t('tools.pdfEditor.openAnother')}
-        >
-          <FolderOpen className="size-4" />
-        </Button>
-        <input
-          ref={openFileInputRef}
-          type="file"
-          accept="application/pdf,.pdf,.edavio"
-          className="sr-only"
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            e.target.value = ''
-            if (f) void loadFile(f)
-          }}
-        />
-
-        <ToolbarSeparator />
 
         {/* Undo / Redo */}
         <Button
@@ -1729,6 +1706,29 @@ export default function PdfEditorPage() {
         >
           <Redo2 className="size-4" />
         </Button>
+
+        <ToolbarSeparator />
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => openFileInputRef.current?.click()}
+          title={t('tools.pdfEditor.openAnother')}
+          aria-label={t('tools.pdfEditor.openAnother')}
+        >
+          <FolderOpen className="size-4" />
+        </Button>
+        <input
+          ref={openFileInputRef}
+          type="file"
+          accept="application/pdf,.pdf,.edavio"
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) void loadFile(f)
+          }}
+        />
 
         <ToolbarSeparator />
 

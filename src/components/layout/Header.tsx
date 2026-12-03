@@ -1,6 +1,6 @@
 import { formatCombo, getBinding, useBindingVersion } from '@/workspace/shortcuts'
 import { useWorkspace } from '@/workspace/WorkspaceContext'
-import { Home, Lock, Search } from 'lucide-react'
+import { Home, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router-dom'
 import { TOOL_SECTIONS } from '@/core/tools/types'
@@ -65,14 +65,6 @@ export function Header() {
             )
           })}
         </nav>
-
-        <span
-          className="hidden shrink-0 items-center gap-1.5 text-xs text-[var(--color-text-tertiary)] md:inline-flex"
-          title={t('privacy.local')}
-        >
-          <Lock className="size-3 shrink-0" aria-hidden />
-          {t('privacy.localShort')}
-        </span>
 
         <button type="button" onClick={() => window.dispatchEvent(new Event('edavio:palette'))} title={formatCombo(getBinding('palette')).join("+")} aria-label={t('palette.title')}
           className="hidden h-8 items-center gap-2 rounded-lg border border-[var(--color-border)] px-2.5 text-xs text-[var(--color-text-tertiary)] transition-colors hover:text-[var(--color-text-primary)] md:inline-flex">

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Tb } from '@/tools/presentation/ui'
 import { useTabBridge } from '@/workspace/useTabBridge'
 import { isProjectFile, type ProjectFile } from '@/workspace/project'
 import {
@@ -426,7 +427,7 @@ export default function DocumentEditorPage() {
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* ── Top bar ── */}
       <div className="no-print flex flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2">
-        <FileType2 className="size-4 shrink-0 text-sky-500" aria-hidden />
+        <FileType2 size={18} className="shrink-0 text-sky-500" aria-hidden />
         <input
           type="text"
           value={docTitle}
@@ -434,6 +435,10 @@ export default function DocumentEditorPage() {
           aria-label={t('tools.documentEditor.docTitle')}
           className="min-w-[140px] max-w-xs rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border)] focus:border-[var(--color-accent)] focus:outline-none"
         />
+
+        <Tb icon={Undo2} label={t('tools.pdfEditor.undo')} onClick={() => exec('undo')} />
+        <Tb icon={Redo2} label={t('tools.pdfEditor.redo')} onClick={() => exec('redo')} />
+
         <span className="rounded bg-[var(--color-surface-sunken)] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--color-text-tertiary)]">
           {sourceFormat}
         </span>
@@ -537,15 +542,6 @@ export default function DocumentEditorPage() {
 
       {/* ── Formatting toolbar ── */}
       <div className="no-print flex flex-wrap items-center gap-0.5 border-b border-[var(--color-border)] bg-[var(--color-surface-raised)] px-4 py-1.5">
-        <ToolbarBtn title={t('tools.pdfEditor.undo')} onClick={() => exec('undo')}>
-          <Undo2 className="size-3.5" />
-        </ToolbarBtn>
-        <ToolbarBtn title={t('tools.pdfEditor.redo')} onClick={() => exec('redo')}>
-          <Redo2 className="size-3.5" />
-        </ToolbarBtn>
-
-        <ToolbarDivider />
-
         <select
           value={blockTag}
           onChange={(e) => {
