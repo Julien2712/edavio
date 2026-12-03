@@ -1548,5 +1548,10 @@
       "error": "Une erreur est survenue.",
       "run": "Remplacer et télécharger"
     }
+  },
+  "update": {
+    "available": "Edavio {{version}} est prête à être installée.",
+    "restart": "Redémarrer",
+    "dismiss": "Ignorer"
   }
 }

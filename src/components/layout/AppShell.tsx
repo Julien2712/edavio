@@ -6,6 +6,7 @@ import { DropOpen } from './DropOpen'
 import { ExternalOpen } from './ExternalOpen'
 import { GlobalShortcuts } from './GlobalShortcuts'
 import { ShortcutsHelp } from './ShortcutsHelp'
+import { UpdateNotice } from './UpdateNotice'
 import { ToolRegistry } from '@/core/tools/registry'
 import { addRecent } from '@/workspace/recent'
 import { WorkspaceProvider } from '@/workspace/WorkspaceContext'
@@ -40,6 +41,7 @@ export function AppShell() {
     <WorkspaceProvider>
       <div className="flex h-dvh flex-col overflow-hidden bg-[var(--color-surface)]">
         <Header />
+        <UpdateNotice />
         <TabBar />
         <main className={editor ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'}>
           <Suspense fallback={<PageLoader />}>

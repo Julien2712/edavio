@@ -1548,5 +1548,10 @@
       "error": "Something went wrong.",
       "run": "Replace and download"
     }
+  },
+  "update": {
+    "available": "Edavio {{version}} is ready to install.",
+    "restart": "Restart now",
+    "dismiss": "Dismiss"
   }
 }
