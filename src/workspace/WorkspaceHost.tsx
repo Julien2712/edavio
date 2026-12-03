@@ -103,7 +103,7 @@ export function TabBar() {
                 {Icon && <Icon className={cn('size-4 shrink-0', tone?.text)} aria-hidden />}
                 <span className="truncate font-medium">{label(tab)}</span>
               </button>
-              {tab.hasContent && <span title={t('workspace.unsaved')} aria-label={t('workspace.unsaved')} className="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)] group-hover:hidden" />}
+              {tab.dirty && <span title={t('workspace.unsaved')} aria-label={t('workspace.unsaved')} className="size-1.5 shrink-0 rounded-full bg-[var(--color-accent)] group-hover:hidden" />}
               <button type="button" aria-label={t('workspace.closeTab')} title={t('workspace.closeTab')} onClick={() => ws.requestClose(tab.id)}
                 className={cn('flex size-5 shrink-0 items-center justify-center rounded hover:bg-[var(--color-border)]', !active && 'opacity-0 focus:opacity-100 group-hover:opacity-100')}>
                 <X className="size-3" />

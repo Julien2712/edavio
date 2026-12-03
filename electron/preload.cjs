@@ -18,6 +18,15 @@ contextBridge.exposeInMainWorld('edavio', {
       return () => ipcRenderer.removeListener('files:open', fn)
     },
   },
+  update: {
+    // Fires once a new version has finished downloading in the background and is ready to install.
+    onAvailable: (cb) => {
+      const fn = (_e, data) => cb(data)
+      ipcRenderer.on('update:available', fn)
+      return () => ipcRenderer.removeListener('update:available', fn)
+    },
+    restart: () => ipcRenderer.invoke('update:restart'),
+  },
   ytdlp: {
     status: () => ipcRenderer.invoke('ytdlp:status'),
     install: () => ipcRenderer.invoke('ytdlp:install'),

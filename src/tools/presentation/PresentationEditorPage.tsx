@@ -108,6 +108,7 @@ export default function PresentationEditorPage() {
 
   const { saveProject, openProjectFile } = useTabBridge({
     hasContent: doc !== null,
+    version: doc?.past.length ?? 0,
     title: doc?.title,
     getProject: (): ProjectFile => {
       const d = docRef.current!
@@ -827,6 +828,16 @@ export default function PresentationEditorPage() {
       const mod = ev.ctrlKey || ev.metaKey
       const k = ev.key.toLowerCase()
       const cur = live2.current
+      // Single-key tool shortcuts (no modifier), the same letters as the PDF editor and Illustrator where one exists.
+      if (!mod && !ev.altKey) {
+        switch (k) {
+          case 'v': ev.preventDefault(); setSel([]); setTool(null); return
+          case 't': ev.preventDefault(); setTool({ type: 'text' }); return
+          case 'm': ev.preventDefault(); setTool({ type: 'shape', geom: 'rect' }); return
+          case 'l': ev.preventDefault(); setTool({ type: 'shape', geom: 'ellipse' }); return
+          case '\\': ev.preventDefault(); setTool({ type: 'shape', geom: 'line' }); return
+        }
+      }
       if (mod && k === 'z') { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return }
       if (mod && k === 'y') { ev.preventDefault(); redo(); return }
       if (mod && k === 'a') { ev.preventDefault(); setSel(cur.slide?.elements.filter((e) => !e.locked).map((e) => e.id) ?? []); return }

@@ -103,6 +103,7 @@ export default function SpreadsheetEditorPage() {
   // ── loading / project ──────────────────────────────────────────────────────
   const { saveProject, openProjectFile } = useTabBridge({
     hasContent: doc !== null,
+    version: doc?.past.length ?? 0,
     title: wb?.title,
     getProject: (): ProjectFile => ({ app: 'edavio', version: 1, kind: 'spreadsheet', title: docRef.current!.wb.title, savedAt: new Date().toISOString(), data: { wb: docRef.current!.wb, si } }),
   })

@@ -922,6 +922,7 @@ export default function PdfEditorPage() {
 
   const { saveProject, openProjectFile } = useTabBridge({
     hasContent: pdf !== null,
+    version: historyIdx,
     title: pdf?.name.replace(/\.pdf$/i, ''),
     getProject: (): ProjectFile => {
       const cur = pdfRef.current!
@@ -1425,6 +1426,27 @@ export default function PdfEditorPage() {
       if (isTextField) return
 
       const mod = e.ctrlKey || e.metaKey
+      // Single-key tool shortcuts (no modifier), the same letters as Illustrator where one exists.
+      if (!mod && !e.altKey && !e.metaKey && editingTextId === null) {
+        const setShape = (id: 'rect' | 'ellipse' | 'line') => {
+          setLastShape(id)
+          setTool(id)
+          setSelectedId(null)
+          setSelectedShapeId(null)
+        }
+        switch (e.key.toLowerCase()) {
+          case 'v': e.preventDefault(); setTool('select'); return
+          case 'a': e.preventDefault(); setTool('edit-shape'); return
+          case 't': e.preventDefault(); setTool('text'); return
+          case 'p': e.preventDefault(); setTool('draw'); return
+          case 'h': e.preventDefault(); setTool('highlight'); return
+          case 'e': e.preventDefault(); setTool('redact'); return
+          case 'm': e.preventDefault(); setShape('rect'); return
+          case 'l': e.preventDefault(); setShape('ellipse'); return
+          case '\\': e.preventDefault(); setShape('line'); return
+          case 'i': e.preventDefault(); void pickColor(); return
+        }
+      }
       if (mod && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         setSearchOpen(true)
@@ -1522,6 +1544,8 @@ export default function PdfEditorPage() {
     deleteAnnotation,
     goTo,
     zoomBy,
+    editingTextId,
+    pickColor,
   ])
 
   // ── Selected annotation property updates ───────────────────────────────────
@@ -1655,34 +1679,11 @@ export default function PdfEditorPage() {
         </Button>
 
         <div className="mx-1 flex min-w-0 items-center gap-2">
-          <FileText className="size-4 shrink-0 text-[var(--color-accent)]" />
+          <FileText size={18} className="shrink-0 text-[var(--color-accent)]" />
           <span className="truncate text-sm font-medium text-[var(--color-text-primary)]">
             {pdf ? formatFileName(pdf.name) : ''}
           </span>
         </div>
-
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          onClick={() => openFileInputRef.current?.click()}
-          title={t('tools.pdfEditor.openAnother')}
-          aria-label={t('tools.pdfEditor.openAnother')}
-        >
-          <FolderOpen className="size-4" />
-        </Button>
-        <input
-          ref={openFileInputRef}
-          type="file"
-          accept="application/pdf,.pdf,.edavio"
-          className="sr-only"
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            e.target.value = ''
-            if (f) void loadFile(f)
-          }}
-        />
-
-        <ToolbarSeparator />
 
         {/* Undo / Redo */}
         <Button
@@ -1705,6 +1706,29 @@ export default function PdfEditorPage() {
         >
           <Redo2 className="size-4" />
         </Button>
+
+        <ToolbarSeparator />
+
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => openFileInputRef.current?.click()}
+          title={t('tools.pdfEditor.openAnother')}
+          aria-label={t('tools.pdfEditor.openAnother')}
+        >
+          <FolderOpen className="size-4" />
+        </Button>
+        <input
+          ref={openFileInputRef}
+          type="file"
+          accept="application/pdf,.pdf,.edavio"
+          className="sr-only"
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) void loadFile(f)
+          }}
+        />
 
         <ToolbarSeparator />
 
