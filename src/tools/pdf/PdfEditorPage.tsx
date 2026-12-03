@@ -922,6 +922,7 @@ export default function PdfEditorPage() {
 
   const { saveProject, openProjectFile } = useTabBridge({
     hasContent: pdf !== null,
+    version: historyIdx,
     title: pdf?.name.replace(/\.pdf$/i, ''),
     getProject: (): ProjectFile => {
       const cur = pdfRef.current!
@@ -1425,6 +1426,27 @@ export default function PdfEditorPage() {
       if (isTextField) return
 
       const mod = e.ctrlKey || e.metaKey
+      // Single-key tool shortcuts (no modifier), the same letters as Illustrator where one exists.
+      if (!mod && !e.altKey && !e.metaKey && editingTextId === null) {
+        const setShape = (id: 'rect' | 'ellipse' | 'line') => {
+          setLastShape(id)
+          setTool(id)
+          setSelectedId(null)
+          setSelectedShapeId(null)
+        }
+        switch (e.key.toLowerCase()) {
+          case 'v': e.preventDefault(); setTool('select'); return
+          case 'a': e.preventDefault(); setTool('edit-shape'); return
+          case 't': e.preventDefault(); setTool('text'); return
+          case 'p': e.preventDefault(); setTool('draw'); return
+          case 'h': e.preventDefault(); setTool('highlight'); return
+          case 'e': e.preventDefault(); setTool('redact'); return
+          case 'm': e.preventDefault(); setShape('rect'); return
+          case 'l': e.preventDefault(); setShape('ellipse'); return
+          case '\\': e.preventDefault(); setShape('line'); return
+          case 'i': e.preventDefault(); void pickColor(); return
+        }
+      }
       if (mod && e.key.toLowerCase() === 'f') {
         e.preventDefault()
         setSearchOpen(true)
@@ -1522,6 +1544,8 @@ export default function PdfEditorPage() {
     deleteAnnotation,
     goTo,
     zoomBy,
+    editingTextId,
+    pickColor,
   ])
 
   // ── Selected annotation property updates ───────────────────────────────────

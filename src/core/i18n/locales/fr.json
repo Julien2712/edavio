@@ -1494,7 +1494,8 @@
     "groups": {
       "general": "Général",
       "editing": "Édition",
-      "workspace": "Espace de travail"
+      "workspace": "Espace de travail",
+      "tools": "Outils (PDF et diapos)"
     },
     "items": {
       "help": "Afficher cette aide",
@@ -1510,12 +1511,23 @@
       "dropOpen": "Ouvrir un fichier par glisser-déposer",
       "prevTab": "Onglet précédent",
       "nextTab": "Onglet suivant",
-      "closeTabMouse": "Fermer un onglet (clic molette)"
+      "closeTabMouse": "Fermer un onglet (clic molette)",
+      "toolSelect": "Sélection",
+      "toolText": "Texte",
+      "toolDraw": "Dessin (main levée)",
+      "toolRect": "Rectangle",
+      "toolEllipse": "Ellipse",
+      "toolLine": "Ligne",
+      "toolDirect": "Modifier la forme (sélection directe)",
+      "toolHighlight": "Surligner",
+      "toolRedact": "Caviarder / gomme",
+      "toolEyedropper": "Pipette (prélever une couleur)"
     },
     "reset": "Rétablir",
     "change": "Cliquer puis appuyer sur la nouvelle combinaison",
     "press": "Appuyez…",
-    "customHint": "Cliquez sur une combinaison pour la modifier."
+    "customHint": "Cliquez sur une combinaison pour la modifier.",
+    "toolsNote": "Inactif pendant que tu écris dans un champ de texte."
   },
   "document": {
     "findReplace": {

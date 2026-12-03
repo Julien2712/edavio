@@ -1494,7 +1494,8 @@
     "groups": {
       "general": "General",
       "editing": "Editing",
-      "workspace": "Workspace"
+      "workspace": "Workspace",
+      "tools": "Tools (PDF & slides)"
     },
     "items": {
       "help": "Show this help",
@@ -1510,12 +1511,23 @@
       "dropOpen": "Open a file by drag and drop",
       "prevTab": "Previous tab",
       "nextTab": "Next tab",
-      "closeTabMouse": "Close a tab (middle click)"
+      "closeTabMouse": "Close a tab (middle click)",
+      "toolSelect": "Select",
+      "toolText": "Text",
+      "toolDraw": "Draw (freehand)",
+      "toolRect": "Rectangle",
+      "toolEllipse": "Ellipse",
+      "toolLine": "Line",
+      "toolDirect": "Edit shape (direct selection)",
+      "toolHighlight": "Highlight",
+      "toolRedact": "Redact / eraser",
+      "toolEyedropper": "Eyedropper (pick a colour)"
     },
     "reset": "Reset",
     "change": "Click, then press the new combination",
     "press": "Press keys…",
-    "customHint": "Click a shortcut to change it."
+    "customHint": "Click a shortcut to change it.",
+    "toolsNote": "Inactive while you're typing in a text field."
   },
   "document": {
     "findReplace": {

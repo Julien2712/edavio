@@ -18,6 +18,8 @@ export interface Tab {
   title: string
   /** An editor with loaded content: closing it asks for confirmation */
   hasContent: boolean
+  /** Changes since the last save: drives the tab's unsaved-work dot */
+  dirty: boolean
   init: TabInit | null
   /** where the tab was opened from: the Create or the Edit section */
   origin: 'create' | 'edit'
@@ -35,7 +37,7 @@ interface Workspace {
   requestClose: (id: string) => void
   /** close several tabs at once (asks once if some hold work) */
   closeMany: (ids: string[]) => void
-  patch: (id: string, p: Partial<Pick<Tab, 'title' | 'hasContent'>>) => void
+  patch: (id: string, p: Partial<Pick<Tab, 'title' | 'hasContent' | 'dirty'>>) => void
   registerSaver: (id: string, fn: Saver | null) => void
   clearInit: (id: string) => void
   moveTab: (id: string, before: string | null) => void
@@ -111,7 +113,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (dup) { setActive(dup.id); return dup.id }
     if (init?.file) void addRecent(init.file, route)
     const id = `tab-${++counter}`
-    const tab: Tab = { id, route, title: '', hasContent: false, init, origin: init?.newBlank ? 'create' : 'edit', key }
+    const tab: Tab = { id, route, title: '', hasContent: false, dirty: false, init, origin: init?.newBlank ? 'create' : 'edit', key }
     const list = tabsRef.current
     // an empty tab of the same editor is reused (replaced in place) rather than piling up
     const empty = init ? list.findIndex((x) => x.route === route && !x.hasContent && !x.init) : -1
@@ -127,7 +129,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (tabsRef.current.some((x) => x.id === id)) setActive(id)
   }, [setActive])
 
-  const patch = useCallback((id: string, p: Partial<Pick<Tab, 'title' | 'hasContent'>>) => {
+  const patch = useCallback((id: string, p: Partial<Pick<Tab, 'title' | 'hasContent' | 'dirty'>>) => {
     const cur = tabsRef.current.find((x) => x.id === id)
     if (!cur || Object.entries(p).every(([k, v]) => (cur as unknown as Record<string, unknown>)[k] === v)) return
     setTabsSync(tabsRef.current.map((x) => (x.id === id ? { ...x, ...p } : x)))
@@ -176,30 +178,34 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const data = JSON.stringify(p)
       if (bridge?.saveProject) {
         const res = await bridge.saveProject({ filename, data, filePath: locations.current.get(id), saveAs: !!opts?.saveAs })
-        if (typeof res === 'boolean') return res
-        if (res?.ok && res.filePath) locations.current.set(id, res.filePath)
-        return !!res?.ok
+        const ok = typeof res === 'boolean' ? res : !!res?.ok
+        if (typeof res !== 'boolean' && res?.ok && res.filePath) locations.current.set(id, res.filePath)
+        if (ok) patch(id, { dirty: false })
+        return ok
       }
       const blob = projectBlob(p)
       if (picked) {
         await writeProjectHandle(picked, blob)
         handles.current.set(id, picked)
+        patch(id, { dirty: false })
         return true
       }
       if (existing) {
         try {
           await writeProjectHandle(existing, blob)
+          patch(id, { dirty: false })
           return true
         } catch (e) {
           if ((e as DOMException)?.name === 'AbortError') return false
         }
       }
       downloadFile(blob, filename)
+      patch(id, { dirty: false })
       return true
     } finally {
       saving.current.delete(id)
     }
-  }, [])
+  }, [patch])
 
   /** Drag and drop in the tab bar: put `id` before tab `before` (or last when null). */
   const moveTab = useCallback((id: string, before: string | null) => {
@@ -230,14 +236,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const requestClose = useCallback((id: string) => {
     const tab = tabsRef.current.find((x) => x.id === id)
     if (!tab) return
-    if (tab.hasContent) setClosing(id)
+    if (tab.dirty) setClosing(id)
     else doClose(id)
   }, [doClose])
 
   const closeMany = useCallback((ids: string[]) => {
     const targets = tabsRef.current.filter((x) => ids.includes(x.id))
     if (!targets.length) return
-    if (targets.some((x) => x.hasContent) && !window.confirm(t('workspace.closeManyConfirm', { count: targets.filter((x) => x.hasContent).length }))) return
+    if (targets.some((x) => x.dirty) && !window.confirm(t('workspace.closeManyConfirm', { count: targets.filter((x) => x.dirty).length }))) return
     const keep = tabsRef.current.filter((x) => !ids.includes(x.id))
     for (const x of targets) { forget(x.id); void dropSnapshot(x.id) }
     setTabsSync(keep)
@@ -305,7 +311,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // browser / window close
   useEffect(() => {
     const h = (e: BeforeUnloadEvent) => {
-      if (tabsRef.current.some((x) => x.hasContent)) {
+      if (tabsRef.current.some((x) => x.dirty)) {
         e.preventDefault()
         e.returnValue = ''
       }

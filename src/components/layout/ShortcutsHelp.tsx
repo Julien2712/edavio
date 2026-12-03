@@ -5,7 +5,7 @@ import { DEFAULTS, comboOf, formatCombo, getBinding, isTypingTarget, matches, se
 
 const MOD = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl'
 
-const FIXED: { key: string; items: { keys: string[]; label: string }[] }[] = [
+const FIXED: { key: string; note?: string; items: { keys: string[]; label: string }[] }[] = [
   { key: 'editing', items: [
     { keys: [MOD, 'S'], label: 'save' },
     { keys: [MOD, 'Shift', 'S'], label: 'saveAs' },
@@ -15,6 +15,18 @@ const FIXED: { key: string; items: { keys: string[]; label: string }[] }[] = [
     { keys: [MOD, 'F'], label: 'find' },
   ] },
   { key: 'workspace', items: [{ keys: ['Mouse 3'], label: 'closeTabMouse' }, { keys: ['Drag & drop'], label: 'dropOpen' }] },
+  { key: 'tools', note: 'toolsNote', items: [
+    { keys: ['V'], label: 'toolSelect' },
+    { keys: ['T'], label: 'toolText' },
+    { keys: ['P'], label: 'toolDraw' },
+    { keys: ['M'], label: 'toolRect' },
+    { keys: ['L'], label: 'toolEllipse' },
+    { keys: ['\\'], label: 'toolLine' },
+    { keys: ['A'], label: 'toolDirect' },
+    { keys: ['H'], label: 'toolHighlight' },
+    { keys: ['E'], label: 'toolRedact' },
+    { keys: ['I'], label: 'toolEyedropper' },
+  ] },
 ]
 const CUSTOM: ShortcutId[] = ['palette', 'help', 'closeTab', 'prevTab', 'nextTab']
 
@@ -71,6 +83,7 @@ export function ShortcutsHelp() {
         {FIXED.map((g) => (
           <section key={g.key} className="mb-3 last:mb-0">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">{tx(`shortcuts.groups.${g.key}`)}</h3>
+            {g.note && <p className="mb-1 text-xs text-[var(--color-text-tertiary)]">{tx(`shortcuts.${g.note}`)}</p>}
             <ul className="divide-y divide-[var(--color-border)]">
               {g.items.map((i) => (
                 <li key={i.label} className="flex items-center justify-between py-1.5 text-sm">

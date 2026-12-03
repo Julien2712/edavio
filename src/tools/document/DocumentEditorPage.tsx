@@ -219,8 +219,12 @@ export default function DocumentEditorPage() {
   const insertImageInputRef = useRef<HTMLInputElement>(null)
   const pendingHtmlRef = useRef<string | null>(null)
 
+  const [editVersion, setEditVersion] = useState(0)
+  const bumpVersion = useCallback(() => setEditVersion((v) => v + 1), [])
+
   const { saveProject, openProjectFile } = useTabBridge({
     hasContent: isOpen,
+    version: editVersion,
     title: docTitle,
     getProject: (): ProjectFile => ({
       app: 'edavio', version: 1, kind: 'document', title: docTitle, savedAt: new Date().toISOString(),
@@ -338,8 +342,9 @@ export default function DocumentEditorPage() {
       editorRef.current?.focus()
       document.execCommand(command, false, value)
       updateStatsAndFormats()
+      bumpVersion()
     },
-    [updateStatsAndFormats],
+    [updateStatsAndFormats, bumpVersion],
   )
 
   const handleInsertImage = useCallback(
@@ -425,7 +430,7 @@ export default function DocumentEditorPage() {
         <input
           type="text"
           value={docTitle}
-          onChange={(e) => setDocTitle(e.target.value)}
+          onChange={(e) => { setDocTitle(e.target.value); bumpVersion() }}
           aria-label={t('tools.documentEditor.docTitle')}
           className="min-w-[140px] max-w-xs rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border)] focus:border-[var(--color-accent)] focus:outline-none"
         />
@@ -705,12 +710,12 @@ export default function DocumentEditorPage() {
             ref={editorRef}
             contentEditable
             suppressContentEditableWarning
-            onInput={updateStatsAndFormats}
+            onInput={() => { updateStatsAndFormats(); bumpVersion() }}
             onKeyUp={updateStatsAndFormats}
             onMouseUp={updateStatsAndFormats}
             className="doc-editor-content min-h-[1050px] w-full rounded-sm bg-white px-12 py-14 text-[15px] leading-relaxed text-zinc-900 shadow-[var(--shadow-xl)] focus:outline-none sm:px-16 print:min-h-0 print:p-0 print:shadow-none"
           />
-          <TableOverlay editorRef={editorRef} wrapperRef={wrapperRef} onMutate={updateStatsAndFormats} />
+          <TableOverlay editorRef={editorRef} wrapperRef={wrapperRef} onMutate={() => { updateStatsAndFormats(); bumpVersion() }} />
         </div>
       </div>
 
