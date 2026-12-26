@@ -1,15 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { addRecent } from './recent'
 import { clearSnapshots, dropSnapshot, listSnapshots, saveSnapshot } from './recovery'
-import { KIND_ROUTE, downloadFile, projectBlob, projectFilename, readProject, type ProjectFile } from './project'
+import { KIND_ROUTE, downloadFile, isProjectFile, projectBlob, projectFilename, readProject, routeForFile, type ProjectFile } from './project'
 
 export interface TabInit {
   file?: File
   newBlank?: boolean
   project?: ProjectFile
+  /** project brought back after a crash: never saved by the user, so it starts as unsaved work */
+  recovered?: boolean
 }
 
 export interface Tab {
@@ -21,13 +24,20 @@ export interface Tab {
   /** Changes since the last save: drives the tab's unsaved-work dot */
   dirty: boolean
   init: TabInit | null
+  recovered: boolean
   /** where the tab was opened from: the Create or the Edit section */
   origin: 'create' | 'edit'
   /** identity of the opened file (name, size, date), to avoid opening the same file twice */
   key?: string
 }
 
-type Saver = () => Promise<ProjectFile> | ProjectFile
+export interface Saver {
+  project: () => Promise<ProjectFile> | ProjectFile
+  /** identity of the current content; compared with the one captured when a save started */
+  version: () => readonly unknown[]
+  markSaved: (version: readonly unknown[]) => void
+}
+export interface FileOrigin { path?: string; handle?: FileSystemFileHandle }
 
 interface Workspace {
   tabs: Tab[]
@@ -43,7 +53,12 @@ interface Workspace {
   moveTab: (id: string, before: string | null) => void
   /** Writes the project. Without a known location (or with saveAs), opens Save As. */
   saveProject: (id: string, opts?: { saveAs?: boolean }) => Promise<boolean>
-  openProjectFile: (file: File, origin?: { path?: string; handle?: FileSystemFileHandle }) => Promise<void>
+  openProjectFile: (file: File, origin?: FileOrigin) => Promise<void>
+  /** Opens any supported file in the right editor (new tab); tells the user when it can't. */
+  openFile: (file: File, origin?: FileOrigin) => Promise<void>
+  /** The document was exported in its own format: nothing is left to lose. */
+  markExported: (id: string) => void
+  notify: (message: string) => void
   tabsRef: React.MutableRefObject<Tab[]>
   activeRef: React.MutableRefObject<string | null>
 }
@@ -58,6 +73,8 @@ export function useWorkspace(): Workspace {
 }
 
 let counter = 0
+
+export const sameVersion = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]))
 
 type PermHandle = FileSystemFileHandle & {
   queryPermission?: (desc: { mode: 'readwrite' }) => Promise<PermissionState>
@@ -79,6 +96,17 @@ async function writeProjectHandle(handle: FileSystemFileHandle, blob: Blob) {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  /** false on Home, Convert…: the active tab is then mounted but not on screen */
+  const onEditor = useRef(false)
+  onEditor.current = Object.values(KIND_ROUTE).includes(pathname)
+  const [toast, setToast] = useState<string | null>(null)
+  const notify = useCallback((message: string) => setToast(message), [])
+  useEffect(() => {
+    if (!toast) return
+    const k = setTimeout(() => setToast(null), 6000)
+    return () => clearTimeout(k)
+  }, [toast])
   const [tabs, setTabs] = useState<Tab[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [closing, setClosing] = useState<string | null>(null)
@@ -113,7 +141,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (dup) { setActive(dup.id); return dup.id }
     if (init?.file) void addRecent(init.file, route)
     const id = `tab-${++counter}`
-    const tab: Tab = { id, route, title: '', hasContent: false, dirty: false, init, origin: init?.newBlank ? 'create' : 'edit', key }
+    const tab: Tab = { id, route, title: '', hasContent: false, dirty: false, init, recovered: !!init?.recovered, origin: init?.newBlank ? 'create' : 'edit', key }
     const list = tabsRef.current
     // an empty tab of the same editor is reused (replaced in place) rather than piling up
     const empty = init ? list.findIndex((x) => x.route === route && !x.hasContent && !x.init) : -1
@@ -147,8 +175,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const saveProject = useCallback(async (id: string, opts?: { saveAs?: boolean }): Promise<boolean> => {
     if (saving.current.has(id)) return false
-    const fn = savers.current.get(id)
-    if (!fn) return false
+    // a field being typed in (cell, title, text box) commits its value when it loses the focus
+    const focused = document.activeElement as HTMLElement | null
+    if (focused && /^(INPUT|TEXTAREA)$/.test(focused.tagName)) focused.blur()
+    const saver = savers.current.get(id)
+    if (!saver) return false
     saving.current.add(id)
     try {
       const bridge = (window as unknown as {
@@ -173,39 +204,48 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           if ((e as DOMException)?.name === 'AbortError') return false
         }
       }
-      const p = await fn()
+      const version = saver.version()
+      const p = await saver.project()
+      const saved = () => { saver.markSaved(version); void dropSnapshot(id); return true }
       const filename = projectFilename(p.title)
       const data = JSON.stringify(p)
       if (bridge?.saveProject) {
         const res = await bridge.saveProject({ filename, data, filePath: locations.current.get(id), saveAs: !!opts?.saveAs })
         const ok = typeof res === 'boolean' ? res : !!res?.ok
         if (typeof res !== 'boolean' && res?.ok && res.filePath) locations.current.set(id, res.filePath)
-        if (ok) patch(id, { dirty: false })
-        return ok
+        return ok && saved()
       }
       const blob = projectBlob(p)
       if (picked) {
         await writeProjectHandle(picked, blob)
         handles.current.set(id, picked)
-        patch(id, { dirty: false })
-        return true
+        return saved()
       }
       if (existing) {
         try {
           await writeProjectHandle(existing, blob)
-          patch(id, { dirty: false })
-          return true
+          return saved()
         } catch (e) {
           if ((e as DOMException)?.name === 'AbortError') return false
         }
       }
       downloadFile(blob, filename)
-      patch(id, { dirty: false })
-      return true
+      return saved()
+    } catch (e) {
+      console.error('[workspace] save:', e)
+      notify(t('workspace.saveError'))
+      return false
     } finally {
       saving.current.delete(id)
     }
-  }, [patch])
+  }, [notify, t])
+
+  const markExported = useCallback((id: string) => {
+    const saver = savers.current.get(id)
+    if (!saver) return
+    saver.markSaved(saver.version())
+    void dropSnapshot(id)
+  }, [])
 
   /** Drag and drop in the tab bar: put `id` before tab `before` (or last when null). */
   const moveTab = useCallback((id: string, before: string | null) => {
@@ -229,7 +269,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (activeRef.current === id) {
       const neighbour = next[Math.min(idx, next.length - 1)]
       setActive(neighbour?.id ?? null)
-      navigate(neighbour ? neighbour.route : '/edit')
+      if (onEditor.current) navigate(neighbour ? neighbour.route : '/edit')
     }
   }, [navigate, setActive, setTabsSync])
 
@@ -250,22 +290,40 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (activeRef.current && ids.includes(activeRef.current)) {
       const next = keep[keep.length - 1]
       setActive(next?.id ?? null)
-      navigate(next ? next.route : '/edit')
+      if (onEditor.current) navigate(next ? next.route : '/edit')
     }
   }, [navigate, setActive, setTabsSync, t])
 
-  const openProjectFile = useCallback(async (file: File, origin?: { path?: string; handle?: FileSystemFileHandle }) => {
+  const openProjectFile = useCallback(async (file: File, origin?: FileOrigin) => {
     const project = await readProject(file)
     let loc = origin?.path || ''
     if (!loc) {
       const remember = (window as unknown as { edavio?: { files?: { rememberFile?: (f: File) => Promise<string> } } }).edavio?.files?.rememberFile
       if (remember) { try { loc = await remember(file) } catch { loc = '' } }
     }
+    // the same project is already open: two tabs writing to one file would overwrite each other
+    const already = loc ? [...locations.current].find(([, l]) => l === loc)?.[0] : undefined
+    if (already && tabsRef.current.some((x) => x.id === already)) {
+      setActive(already)
+      navigate(KIND_ROUTE[project.kind])
+      return
+    }
     const id = open(KIND_ROUTE[project.kind], { project })
     if (loc) locations.current.set(id, loc)
     else if (origin?.handle) handles.current.set(id, origin.handle)
     navigate(KIND_ROUTE[project.kind])
-  }, [navigate, open])
+  }, [navigate, open, setActive])
+
+  const openFile = useCallback(async (file: File, origin?: FileOrigin) => {
+    if (isProjectFile(file)) {
+      try { await openProjectFile(file, origin) } catch { notify(t('workspace.projectError')) }
+      return
+    }
+    const route = routeForFile(file.name)
+    if (!route) { notify(t('workspace.unsupported', { name: file.name })); return }
+    open(route, { file })
+    navigate(route)
+  }, [navigate, notify, open, openProjectFile, t])
 
   // autosave: snapshot of every open document with content, restorable after a crash or an unexpected quit
   const [recoverable, setRecoverable] = useState<ProjectFile[]>([])
@@ -273,11 +331,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     void listSnapshots().then(setRecoverable)
   }, [])
   useEffect(() => {
+    // only unsaved work, and only when it changed since the previous round
+    const last = new Map<string, readonly unknown[]>()
     const snap = async () => {
-      for (const t of tabsRef.current) {
-        const fn = savers.current.get(t.id)
-        if (!t.hasContent || !fn) continue
-        try { await saveSnapshot(t.id, await fn()) } catch { /* editor busy: next round */ }
+      for (const x of tabsRef.current) {
+        const saver = savers.current.get(x.id)
+        if (!x.hasContent || !saver) continue
+        if (!x.dirty) { if (last.delete(x.id)) await dropSnapshot(x.id); continue }
+        const version = saver.version()
+        const prev = last.get(x.id)
+        if (prev && sameVersion(prev, version)) continue
+        try {
+          await saveSnapshot(x.id, await saver.project())
+          last.set(x.id, version)
+        } catch { /* editor busy: next round */ }
       }
     }
     const k = setInterval(() => void snap(), 20000)
@@ -288,7 +355,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const list = recoverable
     setRecoverable([])
     await clearSnapshots()
-    for (const project of list) open(KIND_ROUTE[project.kind], { project })
+    for (const project of list) void saveSnapshot(open(KIND_ROUTE[project.kind], { project, recovered: true }), project)
     if (list.length) navigate(KIND_ROUTE[list[list.length - 1]!.kind])
   }, [recoverable, navigate, open])
   const discardAll = useCallback(() => { setRecoverable([]); void clearSnapshots() }, [])
@@ -297,7 +364,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.altKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 's') return
-      const id = activeRef.current
+      // the address is checked too: it changes a moment before the page is redrawn
+      const here = window.location.hash.replace(/^#/, '').split('?')[0]
+      const id = onEditor.current && tabsRef.current.some((x) => x.route === here) ? activeRef.current : null
       const tab = id ? tabsRef.current.find((x) => x.id === id) : undefined
       if (!id || !tab?.hasContent || !savers.current.has(id)) return
       e.preventDefault()
@@ -321,15 +390,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<Workspace>(
-    () => ({ tabs, activeId, open, activate, requestClose, closeMany, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile, tabsRef, activeRef }),
-    [tabs, activeId, open, activate, requestClose, closeMany, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile],
+    () => ({ tabs, activeId, open, activate, requestClose, closeMany, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile, openFile, markExported, notify, tabsRef, activeRef }),
+    [tabs, activeId, open, activate, requestClose, closeMany, patch, registerSaver, clearInit, moveTab, saveProject, openProjectFile, openFile, markExported, notify],
   )
 
   const closingTab = tabs.find((x) => x.id === closing)
+  useEffect(() => {
+    if (!closing) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setClosing(null) } }
+    window.addEventListener('keydown', k, true)
+    return () => window.removeEventListener('keydown', k, true)
+  }, [closing])
 
   return (
     <Ctx.Provider value={value}>
       {children}
+      {toast && (
+        <div role="alert" className="fixed bottom-6 left-1/2 z-[210] flex max-w-[90vw] -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 text-sm text-[var(--color-text-primary)] shadow-xl">
+          <span>{toast}</span>
+          <button type="button" onClick={() => setToast(null)} aria-label={t('shortcuts.close')} className="shrink-0 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"><X className="size-4" /></button>
+        </div>
+      )}
       {recoverable.length > 0 && (
         <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4">
           <div role="alertdialog" aria-modal="true" aria-labelledby="ws-rec-title" className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-2xl">

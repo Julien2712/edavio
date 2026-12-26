@@ -65,6 +65,7 @@ function killJob(id) {
   const j = jobs.get(id)
   if (!j) return
   j.cancelled = true
+  if (!j.proc) return // still preparing: the download checks the flag before it starts
   if (process.platform === 'win32') spawn('taskkill', ['/pid', String(j.proc.pid), '/T', '/F'], { windowsHide: true })
   else j.proc.kill('SIGKILL')
   j.finish({ ok: false, error: 'cancelled' })
@@ -110,7 +111,7 @@ export function registerYtDlp(getWindow) {
   ipcMain.handle('ytdlp:install', async (e) => {
     if (!trusted(e)) return { ok: false }
     if (jobs.size > 0) {
-      return { ok: false, error: 'Un téléchargement est en cours. Attendez la fin ou annulez-le avant de mettre à jour yt-dlp.' }
+      return { ok: false, error: 'busy' }
     }
     const tmp = ownBinary() + '.part'
     try {
@@ -175,8 +176,10 @@ export function registerYtDlp(getWindow) {
     let parsed
     try { parsed = new URL(url) } catch { return { ok: false, error: 'url' } }
     if (!/^https?:$/.test(parsed.protocol)) return { ok: false, error: 'url' }
+    const job = { proc: null, finish: () => {}, cancelled: false }
+    jobs.set(id, job)
     const found = await locate()
-    if (!found) return { ok: false, error: 'missing' }
+    if (!found) { jobs.delete(id); return { ok: false, error: 'missing' } }
     const target = typeof dir === 'string' && fs.existsSync(dir) ? dir : app.getPath('downloads')
     const h = Number.isFinite(+height) && +height > 0 ? Math.round(+height) : 0
     const cap = h ? `[height<=${h}]` : ''
@@ -207,7 +210,7 @@ export function registerYtDlp(getWindow) {
       if (line.startsWith('EDAVIO_PP:')) {
         const status = line.slice(10).trim()
         if (status === 'started' || status === 'processing') {
-          send({ percent: 99, speed: undefined, eta: undefined, log: 'Finalisation (ffmpeg)…' })
+          send({ percent: 99, speed: undefined, eta: undefined, log: '@finalizing' })
         }
         return true
       }
@@ -237,11 +240,12 @@ export function registerYtDlp(getWindow) {
       })
       return true
     }
+    if (job.cancelled) { jobs.delete(id); return { ok: false, error: 'cancelled' } }
     return await new Promise((resolve) => {
       const p = spawn(found.bin, args, { windowsHide: true, env: dlEnv })
       let done = false
       const finish = (r) => { if (done) return; done = true; jobs.delete(id); resolve(r) }
-      jobs.set(id, { proc: p, finish, cancelled: false })
+      Object.assign(job, { proc: p, finish })
       let file = '', err = '', outBuf = '', errBuf = ''
       p.stdout.on('data', (d) => {
         outBuf += String(d)

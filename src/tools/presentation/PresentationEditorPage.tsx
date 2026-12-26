@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from '@/workspace/tabRouter'
 import {
@@ -23,11 +24,15 @@ import { exportPptx } from './pptxExport'
 import { exportSlidesPdf, exportSlidesPng } from './slideExport'
 import { DEFAULT_FONT, TRANSITIONS } from './model'
 import { useTabBridge } from '@/workspace/useTabBridge'
+import { useTabListening } from '@/workspace/tabActive'
 import { isProjectFile, type ProjectFile } from '@/workspace/project'
 
 // ── state ─────────────────────────────────────────────────────────────────────
 
-interface Doc { title: string; w: number; h: number; slides: Slide[]; past: Slide[][]; future: Slide[][] }
+/** One undo step: changing the slide size is undone with the slides themselves */
+interface Step { slides: Slide[]; w: number; h: number }
+const stepOf = (d: { slides: Slide[]; w: number; h: number }): Step => ({ slides: d.slides, w: d.w, h: d.h })
+interface Doc { title: string; w: number; h: number; slides: Slide[]; past: Step[]; future: Step[] }
 
 const luminance = (hex: string) => {
   const n = parseInt(hex.slice(1, 7), 16)
@@ -105,10 +110,11 @@ export default function PresentationEditorPage() {
   const bgInput = useRef<HTMLInputElement>(null)
 
   const slide = doc?.slides[slideIdx]
+  const listening = useTabListening()
 
-  const { saveProject, openProjectFile } = useTabBridge({
+  const { saveProject, openProjectFile, openElsewhere, markExported } = useTabBridge({
     hasContent: doc !== null,
-    version: doc?.past.length ?? 0,
+    version: [doc?.slides, doc?.title],
     title: doc?.title,
     getProject: (): ProjectFile => {
       const d = docRef.current!
@@ -127,7 +133,7 @@ export default function PresentationEditorPage() {
     const now = Date.now()
     const coalesce = !!key && lastKey.current?.key === key && now - lastKey.current.at < 1200
     lastKey.current = key ? { key, at: now } : null
-    setDoc({ ...d, slides: next, past: coalesce ? d.past : [...d.past.slice(-80), d.slides], future: [] })
+    setDoc({ ...d, slides: next, past: coalesce ? d.past : [...d.past.slice(-80), stepOf(d)], future: [] })
   }, [setDoc])
 
   const live = useCallback((fn: (slides: Slide[]) => Slide[]) => {
@@ -137,7 +143,7 @@ export default function PresentationEditorPage() {
 
   const pushPast = useCallback(() => {
     const d = docRef.current
-    if (d) setDoc({ ...d, past: [...d.past.slice(-80), d.slides], future: [] })
+    if (d) setDoc({ ...d, past: [...d.past.slice(-80), stepOf(d)], future: [] })
   }, [setDoc])
 
   const undo = useCallback(() => {
@@ -145,8 +151,8 @@ export default function PresentationEditorPage() {
     if (!d || !d.past.length) return
     const prev = d.past[d.past.length - 1]!
     lastKey.current = null
-    setDoc({ ...d, slides: prev, past: d.past.slice(0, -1), future: [d.slides, ...d.future] })
-    setSlideIdx((i) => Math.min(i, prev.length - 1))
+    setDoc({ ...d, ...prev, past: d.past.slice(0, -1), future: [stepOf(d), ...d.future] })
+    setSlideIdx((i) => Math.min(i, prev.slides.length - 1))
     setSel([])
     setEditingId(null)
   }, [setDoc])
@@ -156,8 +162,8 @@ export default function PresentationEditorPage() {
     if (!d || !d.future.length) return
     const nxt = d.future[0]!
     lastKey.current = null
-    setDoc({ ...d, slides: nxt, past: [...d.past, d.slides], future: d.future.slice(1) })
-    setSlideIdx((i) => Math.min(i, nxt.length - 1))
+    setDoc({ ...d, ...nxt, past: [...d.past, stepOf(d)], future: d.future.slice(1) })
+    setSlideIdx((i) => Math.min(i, nxt.slides.length - 1))
     setSel([])
     setEditingId(null)
   }, [setDoc])
@@ -182,6 +188,7 @@ export default function PresentationEditorPage() {
   }, [s, setDoc])
 
   const openFile = useCallback(async (file: File) => {
+    if (openElsewhere(file)) return
     if (isProjectFile(file)) {
       try { await openProjectFile(file) } catch { setError(s('loadError')) }
       return
@@ -253,11 +260,15 @@ export default function PresentationEditorPage() {
 
   // ── text editing ────────────────────────────────────────────────────────────
 
+  const lastText = useRef('')
   const commitText = useCallback(() => {
     const root = textRoot.current
     const id = editingIdRef.current
     if (!root || !id) return
     const paras = domToParas(root)
+    const now = JSON.stringify(paras)
+    if (now === lastText.current) return // only looked at, nothing typed
+    lastText.current = now
     commit((slides) => slides.map((sl, i) => (i === slideIdxRef.current ? { ...sl, elements: sl.elements.map((e) => (e.id === id && e.kind === 'shape' ? { ...e, paras } : e)) } : sl)), `text:${id}`)
   }, [commit])
 
@@ -298,7 +309,7 @@ export default function PresentationEditorPage() {
   const hooks: ElementHooks = useMemo(
     () => ({
       editingId,
-      onTextRoot: (r) => { textRoot.current = r },
+      onTextRoot: (r) => { textRoot.current = r; lastText.current = r ? JSON.stringify(domToParas(r)) : '' },
       onTextInput: commitText,
       onCell: (id, r, c, text) => commit((slides) => slides.map((sl, i) => (i === slideIdxRef.current ? { ...sl, elements: sl.elements.map((e) => (e.id === id && e.kind === 'table' && e.rows[r]?.[c]?.text !== text ? { ...e, rows: e.rows.map((row, ri) => (ri === r ? row.map((cell, ci) => (ci === c ? { ...cell, text } : cell)) : row)) } : e)) } : sl)), `cell:${id}`),
     }),
@@ -633,6 +644,7 @@ export default function PresentationEditorPage() {
     try {
       const blob = await exportPptx({ title: doc.title, w: doc.w, h: doc.h, slides: docRef.current!.slides } as Deck)
       downloadBlob(blob, `${(doc.title || s('untitled')).trim()}.pptx`)
+      markExported()
       setNotice(s('exportSuccess'))
     } catch (e) {
       console.error(e)
@@ -764,7 +776,8 @@ export default function PresentationEditorPage() {
       const dw = (w - o.w) * hx / 2, dh = (h - o.h) * hy / 2
       const cx = o.x + o.w / 2 + dw * Math.cos(a) - dh * Math.sin(a)
       const cy = o.y + o.h / 2 + dw * Math.sin(a) + dh * Math.cos(a)
-      upd(dr.id, (el) => ({ ...el, w, h, x: cx - w / 2, y: cy - h / 2 }) as SlideEl)
+      const table = o.kind === 'table' ? { colW: o.colW.map((c) => (c * w) / o.w), rowH: (o.rowH * h) / o.h } : null
+      upd(dr.id, (el) => ({ ...el, w, h, x: cx - w / 2, y: cy - h / 2, ...table }) as SlideEl)
     } else if (dr.mode === 'rotate') {
       if (!dr.moved) { dr.moved = true; pushPast() }
       const o = dr.orig
@@ -816,7 +829,7 @@ export default function PresentationEditorPage() {
 
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
-      if (!docRef.current || presenting !== null) return
+      if (!docRef.current || presenting !== null || !listening()) return
       const tgt = ev.target as HTMLElement
       const inField = tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT'
       if (ev.key === 'Escape') {
@@ -865,7 +878,7 @@ export default function PresentationEditorPage() {
       }
     }
     const onPaste = (ev: ClipboardEvent) => {
-      if (!docRef.current || editingIdRef.current) return
+      if (!docRef.current || editingIdRef.current || !listening()) return
       const tgt = ev.target as HTMLElement
       if (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA') return
       const f = [...(ev.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'))
@@ -911,7 +924,7 @@ export default function PresentationEditorPage() {
           {s('newBlank')}
         </Button>
         {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-        <input ref={fileInput} type="file" aria-label="Open file" accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
+        <input ref={fileInput} type="file" aria-label={i18nCore.t('a11y.openFile')} accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
       </div>
     )
@@ -989,11 +1002,11 @@ export default function PresentationEditorPage() {
         <Button variant="secondary" size="sm" onClick={() => void doRaster('pdf')} disabled={busy} title={s('exportPdfHint')}>PDF</Button>
         <Button variant="secondary" size="sm" onClick={() => void doRaster('png')} disabled={busy} title={s('exportPngHint')}>PNG</Button>
         <Button size="sm" onClick={() => void doExport()} disabled={busy} className="gap-1.5"><Download className="size-4" />{busy ? s('exporting') : s('export')}</Button>
-        <input ref={fileInput} type="file" aria-label="Open file" accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
+        <input ref={fileInput} type="file" aria-label={i18nCore.t('a11y.openFile')} accept=".pptx,.edavio,application/vnd.openxmlformats-officedocument.presentationml.presentation" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
-        <input ref={imgInput} type="file" aria-label="Open file" accept="image/*" className="sr-only" tabIndex={-1}
+        <input ref={imgInput} type="file" aria-label={i18nCore.t('a11y.openFile')} accept="image/*" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void insertImage(f) }} />
-        <input ref={bgInput} type="file" aria-label="Open file" accept="image/*" className="sr-only" tabIndex={-1}
+        <input ref={bgInput} type="file" aria-label={i18nCore.t('a11y.openFile')} accept="image/*" className="sr-only" tabIndex={-1}
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void setBgImage(f) }} />
       </div>
 
@@ -1401,7 +1414,7 @@ function Presenter({ deck, start, onClose }: { deck: Doc; start: number; onClose
         {prev !== null && prev !== i && layer(prev, 'out')}
         {layer(i, 'in')}
       </div>
-      <button type="button" aria-label="Close" onClick={(e) => { e.stopPropagation(); onClose() }} className="absolute right-3 top-3 rounded-full bg-white/10 p-2 text-white/70 hover:bg-white/20"><X size={18} /></button>
+      <button type="button" aria-label={i18nCore.t('a11y.close')} onClick={(e) => { e.stopPropagation(); onClose() }} className="absolute right-3 top-3 rounded-full bg-white/10 p-2 text-white/70 hover:bg-white/20"><X size={18} /></button>
       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 text-xs text-white/50">{i + 1} / {deck.slides.length}</div>
     </div>
   )

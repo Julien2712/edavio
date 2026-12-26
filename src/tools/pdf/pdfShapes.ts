@@ -12,6 +12,8 @@ import {
   encodeLatin1,
   IDENTITY,
   mulMat,
+  pruneUnreachable,
+  ResourceEditor,
   tokenizeContentStream,
   type Matrix,
   type Token,
@@ -179,7 +181,7 @@ interface WalkParams {
   depth: number
 }
 
-function walkContent(p: WalkParams): { output: string; changed: boolean } {
+function walkContent(p: WalkParams): { output: string; changed: boolean; resources: PDFDict | null } {
   const tokens = tokenizeContentStream(p.src)
   const replacements: { start: number; end: number; text: string }[] = []
 
@@ -187,7 +189,7 @@ function walkContent(p: WalkParams): { output: string; changed: boolean } {
   const stack: GState[] = []
   let subs: Subpath[] = []
   let cur: Subpath | null = null
-  let anyFormChanged = false
+  const editor = new ResourceEditor(p.doc, p.resources)
   const operands: Token[] = []
 
   const num = (fromEnd: number): number => operands[operands.length - fromEnd]?.num ?? 0
@@ -355,19 +357,12 @@ function walkContent(p: WalkParams): { output: string; changed: boolean } {
 
         const key = refOrStream instanceof PDFRef ? refOrStream.toString() : `inline:${rawName}`
         if (p.visitedForms.has(key)) break
-        p.visitedForms.add(key)
 
         let formMatrix: Matrix = [...IDENTITY]
         const mArr = resolved.dict.lookup(PDFName.of('Matrix'))
         if (mArr instanceof PDFArray && mArr.size() === 6) {
-          formMatrix = [
-            Number(mArr.get(0).toString()) || 1,
-            Number(mArr.get(1).toString()) || 0,
-            Number(mArr.get(2).toString()) || 0,
-            Number(mArr.get(3).toString()) || 1,
-            Number(mArr.get(4).toString()) || 0,
-            Number(mArr.get(5).toString()) || 0,
-          ]
+          const m = Array.from({ length: 6 }, (_, i) => Number(mArr.lookup(i)?.toString()))
+          if (m.every(Number.isFinite)) formMatrix = m as Matrix
         }
         const formRes = resolved.dict.lookup(PDFName.of('Resources'))
         const out = walkContent({
@@ -375,20 +370,11 @@ function walkContent(p: WalkParams): { output: string; changed: boolean } {
           src: decodeStreamLatin1(resolved),
           initial: { ...st, ctm: mulMat(formMatrix, st.ctm) },
           resources: formRes instanceof PDFDict ? formRes : p.resources,
+          visitedForms: new Set([...p.visitedForms, key]),
           depth: p.depth + 1,
         })
-        // Extraction mode: the same form may legitimately be painted several times
-        if (!p.rewrite) p.visitedForms.delete(key)
-        if (out.changed && p.rewrite && refOrStream instanceof PDFRef) {
-          const newStream = p.doc.context.flateStream(encodeLatin1(out.output))
-          for (const [k, v] of resolved.dict.entries()) {
-            const keyName = k.decodeText()
-            if (keyName !== 'Length' && keyName !== 'Filter' && keyName !== 'DecodeParms') {
-              newStream.dict.set(k, v)
-            }
-          }
-          p.doc.context.assign(refOrStream, newStream)
-          anyFormChanged = true
+        if (out.changed && p.rewrite) {
+          replacements.push({ start: nameTok.start, end: nameTok.end, text: editor.addForm(resolved, out.output, out.resources) })
         }
         break
       }
@@ -400,7 +386,7 @@ function walkContent(p: WalkParams): { output: string; changed: boolean } {
   }
 
   if (replacements.length === 0) {
-    return { output: p.src, changed: anyFormChanged }
+    return { output: p.src, changed: false, resources: null }
   }
 
   let out = ''
@@ -410,7 +396,7 @@ function walkContent(p: WalkParams): { output: string; changed: boolean } {
     cursor = r.end
   }
   out += p.src.slice(cursor)
-  return { output: out, changed: true }
+  return { output: out, changed: true, resources: editor.copy }
 }
 
 function pageContentSource(page: PDFPage): string | null {
@@ -731,12 +717,13 @@ export async function stripSuppressedShapesFromPdf(
 
     if (result.changed) {
       changedAny = true
-      if (result.output !== src) {
-        const newStream = doc.context.flateStream(encodeLatin1(result.output))
-        page.node.set(PDFName.of('Contents'), doc.context.register(newStream))
-      }
+      const newStream = doc.context.flateStream(encodeLatin1(result.output))
+      page.node.set(PDFName.of('Contents'), doc.context.register(newStream))
+      if (result.resources) page.node.set(PDFName.of('Resources'), result.resources)
     }
   }
 
-  return changedAny ? await doc.save() : rawBytes
+  if (!changedAny) return rawBytes
+  await pruneUnreachable(doc)
+  return await doc.save()
 }

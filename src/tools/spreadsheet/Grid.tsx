@@ -1,4 +1,5 @@
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import i18nCore from '@/core/i18n'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Calc } from './formula'
@@ -163,13 +164,16 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
     let anchor = sel0.anchor
     let focus = { r, c }
     // keep merged cells whole
-    return { ...sel0, anchor, focus }
+    return { ...sel0, anchor, focus, cursor: undefined }
   }
 
+  // one pair of listeners for the whole life of the grid, always running the latest closures (the sheet scrolls under the pointer)
+  const [{ onMove, onUp }] = useState(() => ({ onMove: (e: PointerEvent) => onMoveRef.current(e), onUp: () => onUpRef.current() }))
+  const applyRef = useRef<(x: number, y: number) => void>(() => undefined)
   const finishDrag = useRef<() => void>(() => undefined)
   finishDrag.current = () => {
-    window.removeEventListener('pointermove', onMoveRef.current)
-    window.removeEventListener('pointerup', onUpRef.current)
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
     clearInterval(autoScroll.current)
   }
   const autoScroll = useRef<ReturnType<typeof setInterval>>(undefined as unknown as ReturnType<typeof setInterval>)
@@ -193,7 +197,7 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
     clearInterval(autoScroll.current)
     const dx = e.clientX < rect.left + 20 ? -25 : e.clientX > rect.right - 20 ? 25 : 0
     const dy = e.clientY < rect.top + 20 ? -25 : e.clientY > rect.bottom - 20 ? 25 : 0
-    if ((dx || dy) && d.kind !== 'col' && d.kind !== 'row') autoScroll.current = setInterval(() => { el.scrollLeft += dx; el.scrollTop += dy; apply(lastPtr.current.x, lastPtr.current.y) }, 40)
+    if ((dx || dy) && d.kind !== 'col' && d.kind !== 'row') autoScroll.current = setInterval(() => { el.scrollLeft += dx; el.scrollTop += dy; applyRef.current(lastPtr.current.x, lastPtr.current.y) }, 40)
     apply(e.clientX, e.clientY)
   }
   const apply = (cx: number, cy: number) => {
@@ -220,6 +224,7 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
       setFillPreview(dst)
     }
   }
+  applyRef.current = apply
   onUpRef.current = () => {
     const d = drag.current
     drag.current = null
@@ -237,8 +242,8 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
 
   const begin = (d: NonNullable<typeof drag.current>) => {
     drag.current = d
-    window.addEventListener('pointermove', onMoveRef.current)
-    window.addEventListener('pointerup', onUpRef.current)
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
   }
 
   const onCellDown = (e: React.PointerEvent) => {
@@ -291,11 +296,12 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
     begin({ kind: 'row', anchor })
   }
 
-  useEffect(() => () => { clearInterval(autoScroll.current); window.removeEventListener('pointermove', onMoveRef.current); window.removeEventListener('pointerup', onUpRef.current) }, [])
+  useEffect(() => () => { clearInterval(autoScroll.current); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp) }, [onMove, onUp])
 
   // ── rendering helpers ──────────────────────────────────────────────────────
   const ranges = allRanges(sel)
   const prim = selRange(sel)
+  const cur = sel.cursor ?? sel.anchor
   const rectOf = (g: Range) => {
     let left = colOff[g.c1]!, top = rowOff[g.r1]!
     const width = colOff[g.c2 + 1]! - left, height = rowOff[g.r2 + 1]! - top
@@ -358,7 +364,7 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
           {cf?.bar !== undefined && <div style={{ position: 'absolute', left: 1, top: 2, bottom: 2, width: `${Math.max(0, Math.min(1, cf.bar)) * (100) - 2}%`, background: cf.barColor ?? '#93c5fd', opacity: 0.6, zIndex: -1 }} />}
           {!editingHere && <span style={{ textAlign: h, width: s?.wrap ? '100%' : undefined, display: 'block', overflow: s?.wrap ? 'hidden' : undefined }}>{fmtd.text}</span>}
           {p.filterRange && r === p.filterRange.r1 && c >= p.filterRange.c1 && c <= p.filterRange.c2 && (
-            <button type="button" data-filter aria-label="Filtre" onClick={(e) => p.onFilterClick(c, e.currentTarget.getBoundingClientRect())}
+            <button type="button" data-filter aria-label={i18nCore.t('a11y.filter')} onClick={(e) => p.onFilterClick(c, e.currentTarget.getBoundingClientRect())}
               className="absolute bottom-0.5 right-0.5 flex size-4 items-center justify-center rounded-sm border border-slate-400 bg-white text-slate-600 hover:bg-slate-100">
               <ChevronDown size={11} />
             </button>
@@ -425,10 +431,10 @@ export const Grid = memo(forwardRef<GridHandle, Props>(function Grid(p, ref) {
             return <div key={i} className="pointer-events-none absolute z-[7]" style={{ ...rc, background: 'rgba(16,185,129,0.12)', border: '2px solid #059669', boxSizing: 'border-box', ...(isPrimary ? {} : {}) }} />
           })}
           {/* active cell */}
-          {(() => { const a = rectOf(mergeAt(sheet, sel.anchor.r, sel.anchor.c) ?? { r1: sel.anchor.r, c1: sel.anchor.c, r2: sel.anchor.r, c2: sel.anchor.c }); return <div className="pointer-events-none absolute z-[8]" style={{ ...a, border: '2px solid #047857', boxSizing: 'border-box', background: ed ? undefined : 'transparent' }} /> })()}
+          {(() => { const a = rectOf(mergeAt(sheet, cur.r, cur.c) ?? { r1: cur.r, c1: cur.c, r2: cur.r, c2: cur.c }); return <div className="pointer-events-none absolute z-[8]" style={{ ...a, border: '2px solid #047857', boxSizing: 'border-box', background: ed ? undefined : 'transparent' }} /> })()}
           {showHandle && <div data-fill className="absolute z-[9] size-[9px] cursor-crosshair border border-white bg-emerald-700" style={{ left: primRect.left + primRect.width - 5, top: primRect.top + primRect.height - 5 }} />}
           {p.overlay}
-          {p.validationItems && !ed && (() => { const a = rectOf(mergeAt(sheet, sel.anchor.r, sel.anchor.c) ?? { r1: sel.anchor.r, c1: sel.anchor.c, r2: sel.anchor.r, c2: sel.anchor.c }); return <ValidationDrop rect={a} items={p.validationItems} onPick={(v) => p.onPickValidation?.(v)} /> })()}
+          {p.validationItems && !ed && (() => { const a = rectOf(mergeAt(sheet, cur.r, cur.c) ?? { r1: cur.r, c1: cur.c, r2: cur.r, c2: cur.c }); return <ValidationDrop rect={a} items={p.validationItems} onPick={(v) => p.onPickValidation?.(v)} /> })()}
           {fillPreview && <div className="pointer-events-none absolute z-[9] border-2 border-dashed border-emerald-800" style={rectOf(fillPreview)} />}
           {ed && edRect && (
             <textarea
@@ -462,7 +468,7 @@ function ValidationDrop({ rect, items, onPick }: { rect: { left: number; top: nu
   const [open, setOpen] = useState(false)
   return (
     <div className="absolute z-[11]" style={{ left: rect.left + rect.width - 18, top: rect.top + 1 }} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <button type="button" aria-label="Validation list" onClick={() => setOpen((o) => !o)} className="flex h-[18px] w-[18px] items-center justify-center rounded-sm border border-slate-400 bg-slate-100 text-[9px] text-slate-700">▼</button>
+      <button type="button" aria-label={i18nCore.t('a11y.choices')} onClick={() => setOpen((o) => !o)} className="flex h-[18px] w-[18px] items-center justify-center rounded-sm border border-slate-400 bg-slate-100 text-[9px] text-slate-700">▼</button>
       {open && <div role="listbox" className="absolute right-0 top-5 max-h-48 min-w-28 overflow-auto rounded border border-[var(--xl-head-border)] bg-[var(--xl-bg)] py-1 text-xs shadow-lg">{items.map((it) => <button key={it} type="button" role="option" onClick={() => { setOpen(false); onPick(it) }} className="block w-full px-3 py-1 text-left hover:bg-[var(--xl-sel-bg)]">{it}</button>)}</div>}
     </div>
   )

@@ -87,7 +87,7 @@ export default function DownloadPage() {
     const u = url.trim()
     if (!api || !st?.available || !/^https?:\/\/\S+$/i.test(u)) return
     let live = true
-    const t = setTimeout(() => { setLoadingMeta(true); void api.info(u).then((m) => { if (live) { setMeta(m); if (m?.title) setFilename(m.title); setLoadingMeta(false) } }) }, 300)
+    const t = setTimeout(() => { setLoadingMeta(true); void api.info(u).then((m) => { if (live) { setMeta(m); if (m?.title) setFilename((cur) => cur || m.title); setLoadingMeta(false) } }) }, 300)
     return () => { live = false; clearTimeout(t); setLoadingMeta(false) }
   }, [url, api, st?.available])
 
@@ -97,16 +97,18 @@ export default function DownloadPage() {
     const r = await api!.install()
     setBusyInstall(false)
     if (r.ok) setSt(await api!.status())
-    else setInstallError(r.error ?? c('installError'))
+    else setInstallError(r.error === 'busy' ? c('installBusy') : r.error ?? c('installError'))
   }
   const start = async () => {
-    idRef.current = crypto.randomUUID(); setResult(null); setInstallError(null); setJob({ id: idRef.current, percent: 0 })
+    const id = crypto.randomUUID()
+    idRef.current = id; setResult(null); setInstallError(null); setJob({ id: idRef.current, percent: 0 })
     const r = await api!.download({ id: idRef.current, url: url.trim(), mode, height, dir, filename: filename.trim() || undefined, playlist })
+    if (idRef.current !== id && !r.ok) return // cancelled, maybe already replaced by another download
     setJob(null); setResult(r)
     if (r.ok && r.file) {
       const name = r.file.split(/[/\\]/).pop() ?? r.file
       setHistory((prev) => {
-        const next = [{ id: idRef.current, file: r.file!, name, mode, at: Date.now() }, ...prev.filter((h) => h.file !== r.file)].slice(0, 15)
+        const next = [{ id, file: r.file!, name, mode, at: Date.now() }, ...prev.filter((h) => h.file !== r.file)].slice(0, 15)
         try { localStorage.setItem(HISTORY_KEY, JSON.stringify(next)) } catch { /* ignore quota */ }
         return next
       })
@@ -153,7 +155,7 @@ export default function DownloadPage() {
           {job ? (
             <div className="rounded-xl border border-[var(--color-border)] p-4">
               <div className="flex items-center gap-3 text-sm"><Loader2 className="size-4 animate-spin text-[var(--color-accent)]" /><span className="flex-1 tabular-nums">{job.percent === 0 && !job.speed ? c('preparing') : `${job.percent.toFixed(0)} %`} {job.speed && job.speed !== 'NA' ? `· ${job.speed}` : ''} {job.eta && job.eta !== 'NA' ? `· ${job.eta}` : ''}</span><Button size="xs" variant="secondary" onClick={() => { void api.cancel(job.id); idRef.current = ''; setJob(null) }}><X className="size-3.5" />{c('cancel')}</Button></div>
-              {job.log && <p className="mt-2 truncate text-xs text-[var(--color-text-tertiary)]">{job.log}</p>}
+              {job.log && <p className="mt-2 truncate text-xs text-[var(--color-text-tertiary)]">{job.log === '@finalizing' ? c('finalizing') : job.log}</p>}
               <div className="mt-2 h-1.5 overflow-hidden rounded bg-[var(--color-border)]"><div className="h-full bg-[var(--color-accent)] transition-all" style={{ width: `${job.percent}%` }} /></div>
             </div>
           ) : <Button className="h-11 w-full" disabled={!valid} onClick={() => void start()}><Download className="size-4" />{c('download')}</Button>}

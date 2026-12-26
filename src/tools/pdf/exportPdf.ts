@@ -32,11 +32,14 @@ import {
   type PDFPage,
 } from 'pdf-lib'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import fontkit from '@pdf-lib/fontkit'
-import { getFontBytes } from '@/lib/systemFonts'
 import { polygonPoints } from './shapeGeometry'
 import { baselineFromTop, lineHeightFactor, textPadding } from './fontInfo'
-import type { Annotation, FontFamily, PageEntry, Point } from './types'
+import { boxRot, rotateAround, spinBox, turn } from './annGeometry'
+import { arrangePages, removeAnnotsUnder } from './pdfPages'
+import { extractPageShapes } from './pdfShapes'
+import { pruneUnreachable, stripTextUnderBoxes, type BoxRemoval } from './pdfTextRemover'
+import { fontSource, pageView } from '../shared/pdfDraw'
+import type { Annotation, FontFamily, PageEntry, PdfBox, Point, ShapeAnnotation } from './types'
 import type { Decor } from './decor'
 
 /** Draws one line of text; uses raw PDF operators when extra character spacing is needed. */
@@ -107,27 +110,8 @@ function getStandardFontKey(family: FontFamily, bold: boolean, italic: boolean):
   return StandardFonts.Helvetica
 }
 
-/** Replace characters not supported by WinAnsi encoding so pdf-lib never throws */
-function sanitizeWinAnsi(text: string, font: PDFFont): string {
-  let out = ''
-  for (const ch of text) {
-    if (ch === '\n' || ch === '\r' || ch === '\t') {
-      out += ch === '\t' ? '  ' : ch
-      continue
-    }
-    try {
-      font.encodeText(ch)
-      out += ch
-    } catch {
-      out += '?'
-    }
-  }
-  return out
-}
-
 function wrapTextLines(text: string, font: PDFFont, fontSize: number, maxWidth: number): string[] {
-  const safe = sanitizeWinAnsi(text, font)
-  const paragraphs = safe.split(/\r?\n/)
+  const paragraphs = text.split(/\r?\n/)
   const lines: string[] = []
   const usableWidth = Math.max(20, maxWidth)
 
@@ -196,25 +180,21 @@ async function dataUrlToPngOrJpgBytes(
   return { kind: 'png', bytes: new Uint8Array(buf) }
 }
 
-function blankVpToPdf(
-  vx: number,
-  vy: number,
-  baseW: number,
-  baseH: number,
-  rot: 0 | 90 | 180 | 270,
-): [number, number] {
-  switch (rot) {
-    case 0:
-      return [vx, baseH - vy]
-    case 90:
-      return [vy, vx]
-    case 180:
-      return [baseW - vx, vy]
-    case 270:
-      return [baseW - vy, baseH - vx]
-  }
+/** Point of a turned annotation, where it is seen on the page */
+const spun = (a: Extract<Annotation, { width: number }>, x: number, y: number) => rotateAround({ x, y }, { x: a.x + a.width / 2, y: a.y + a.height / 2 }, boxRot(a))
+
+const overlaps = (a: PdfBox, b: PdfBox) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0
+
+export interface ExportResult {
+  bytes: Uint8Array
+  /** 1-based pages where something could not be removed from under an erased area (an image, or text in an unusual font) */
+  covered: number[]
 }
 
+/**
+ * Builds the final PDF inside the original document, so that its form fields, links, bookmarks and metadata survive.
+ * What an erased area hides is really taken out of the page, not only painted over.
+ */
 export async function exportAnnotatedPdf(params: {
   rawBytes: Uint8Array
   pdfjsDoc: PDFDocumentProxy
@@ -222,30 +202,42 @@ export async function exportAnnotatedPdf(params: {
   annotations: Annotation[]
   decor?: Decor
   flatten?: boolean
-}): Promise<Uint8Array> {
-  const { rawBytes, pdfjsDoc, pages, annotations, decor, flatten } = params
-  const srcDoc = await PDFDocument.load(rawBytes)
-  const outDoc = await PDFDocument.create()
+}): Promise<ExportResult> {
+  const { pdfjsDoc, pages, annotations, decor, flatten } = params
 
-  outDoc.registerFontkit(fontkit)
-  const fontCache = new Map<string, PDFFont>()
-  const getFont = async (family: FontFamily, bold: boolean, italic: boolean) => {
-    const builtin = family === 'Helvetica' || family === 'TimesRoman' || family === 'Courier'
-    const id = `${family}|${bold}|${italic}`
-    let f = fontCache.get(id)
-    if (!f) {
-      if (!builtin) {
-        try {
-          const bytes = await getFontBytes(family, bold, italic)
-          if (bytes) f = await outDoc.embedFont(bytes, { subset: true })
-        } catch {
-          f = undefined
-        }
-      }
-      f ??= await outDoc.embedFont(getStandardFontKey(builtin ? family : 'Helvetica', bold, italic))
-      fontCache.set(id, f)
+  // Content hidden by the "erase" areas
+  const removals: BoxRemoval[] = []
+  for (const entry of pages) {
+    if (entry.originalIndex === null) continue
+    const areas = annotations.filter((a): a is ShapeAnnotation => a.type === 'redact' && a.pageId === entry.id)
+    if (!areas.length) continue
+    const src = await pdfjsDoc.getPage(entry.originalIndex + 1)
+    const vp = src.getViewport({ scale: 1, rotation: turn(src.rotate + entry.userRotation) })
+    removals.push({
+      originalPageIndex: entry.originalIndex,
+      boxes: areas.map((a) => {
+        const p = vp.convertToPdfPoint(a.x, a.y) as [number, number], q = vp.convertToPdfPoint(a.x + a.width, a.y + a.height) as [number, number]
+        return { x0: Math.min(p[0], q[0]), y0: Math.min(p[1], q[1]), x1: Math.max(p[0], q[0]), y1: Math.max(p[1], q[1]) }
+      }),
+    })
+  }
+  const stripped = await stripTextUnderBoxes(params.rawBytes, removals)
+  const covered = new Set<number>()
+  for (const r of removals) {
+    const images = (await extractPageShapes(stripped.bytes, r.originalPageIndex)).filter((s) => s.kind === 'image')
+    if (stripped.uncertain.has(r.originalPageIndex) || images.some((s) => r.boxes.some((b) => overlaps(b, s.box)))) {
+      covered.add(pages.findIndex((p) => p.originalIndex === r.originalPageIndex) + 1)
     }
-    return f
+  }
+
+  const outDoc = await PDFDocument.load(stripped.bytes)
+  for (const r of removals) removeAnnotsUnder(outDoc, r.originalPageIndex, r.boxes)
+  const outPages = arrangePages(outDoc, pages.map((p) => ({ index: p.originalIndex, width: p.baseWidth, height: p.baseHeight })))
+
+  const pickFont = fontSource(outDoc)
+  const getFont = (text: string, family: FontFamily, bold: boolean, italic: boolean) => {
+    const builtin = family === 'Helvetica' || family === 'TimesRoman' || family === 'Courier'
+    return pickFont(text, getStandardFontKey(builtin ? family : 'Helvetica', bold, italic), builtin ? null : family, bold, italic)
   }
 
   const imageCache = new Map<string, PDFImage>()
@@ -261,37 +253,20 @@ export async function exportAnnotatedPdf(params: {
 
   let pageNo = 0
   for (const entry of pages) {
-    pageNo++
-    let outPage
-    let vw = 0
-    let vh = 0
-    let totalRotation: 0 | 90 | 180 | 270 = entry.userRotation
-    let vpToPdf: (vx: number, vy: number) => [number, number]
-
+    const outPage = outPages[pageNo++]!
+    let totalRotation = turn(entry.userRotation)
+    if (entry.originalIndex !== null) totalRotation = turn((await pdfjsDoc.getPage(entry.originalIndex + 1)).rotate + entry.userRotation)
+    outPage.setRotation(degrees(totalRotation))
+    let { width: vw, height: vh, toPdf: vpToPdf } = pageView(outPage)
     if (entry.originalIndex !== null) {
-      const [copied] = await outDoc.copyPages(srcDoc, [entry.originalIndex])
-      outPage = outDoc.addPage(copied)
-      const pdfjsPage = await pdfjsDoc.getPage(entry.originalIndex + 1)
-      totalRotation = (((pdfjsPage.rotate + entry.userRotation) % 360 + 360) % 360) as
-        | 0
-        | 90
-        | 180
-        | 270
-      outPage.setRotation(degrees(totalRotation))
-      const vp = pdfjsPage.getViewport({ scale: 1, rotation: totalRotation })
+      // same maths as the screen (pages with their own unit size included)
+      const vp = (await pdfjsDoc.getPage(entry.originalIndex + 1)).getViewport({ scale: 1, rotation: totalRotation })
       vw = vp.width
       vh = vp.height
-      vpToPdf = (vx: number, vy: number) => {
+      vpToPdf = (vx, vy) => {
         const pt = vp.convertToPdfPoint(vx, vy)
         return [pt[0], pt[1]]
       }
-    } else {
-      outPage = outDoc.addPage([entry.baseWidth, entry.baseHeight])
-      vw = totalRotation % 180 === 0 ? entry.baseWidth : entry.baseHeight
-      vh = totalRotation % 180 === 0 ? entry.baseHeight : entry.baseWidth
-      outPage.setRotation(degrees(totalRotation))
-      vpToPdf = (vx: number, vy: number) =>
-        blankVpToPdf(vx, vy, entry.baseWidth, entry.baseHeight, totalRotation)
     }
 
     const pageAnns = annotations.filter((a) => a.pageId === entry.id)
@@ -324,9 +299,10 @@ export async function exportAnnotatedPdf(params: {
           blendMode: ann.underlay ? BlendMode.Multiply : undefined,
         })
       } else if (ann.type === 'polygon') {
-        const pts = polygonPoints(ann.polygon ?? 'triangle', ann.x, ann.y, ann.width, ann.height).map(
-          ([px, py]) => vpToPdf(px, py),
-        )
+        const pts = polygonPoints(ann.polygon ?? 'triangle', ann.x, ann.y, ann.width, ann.height).map(([x, y]) => {
+          const p = spun(ann, x, y)
+          return vpToPdf(p.x, p.y)
+        })
         const ops = [pushGraphicsState()]
         const hasFill = !!ann.fillColor
         const hasStroke = ann.strokeWidth > 0
@@ -418,22 +394,19 @@ export async function exportAnnotatedPdf(params: {
         }
       } else if (ann.type === 'image' || ann.type === 'sign') {
         const img = await getImage(ann.dataUrl)
-        const [px, py] = vpToPdf(ann.x, ann.y + ann.height)
+        const corner = spun(ann, ann.x, ann.y + ann.height)
+        const [px, py] = vpToPdf(corner.x, corner.y)
         outPage.drawImage(img, {
           x: px,
           y: py,
           width: ann.width,
           height: ann.height,
-          rotate: degrees(totalRotation),
+          rotate: degrees(totalRotation - boxRot(ann)),
         })
       } else if (ann.type === 'text') {
         if (ann.backgroundColor) {
-          const corners = [
-            vpToPdf(ann.x, ann.y),
-            vpToPdf(ann.x + ann.width, ann.y),
-            vpToPdf(ann.x + ann.width, ann.y + ann.height),
-            vpToPdf(ann.x, ann.y + ann.height),
-          ]
+          const seen = spinBox(ann, ann.rot)
+          const corners = [vpToPdf(seen.x, seen.y), vpToPdf(seen.x + seen.width, seen.y + seen.height)]
           const xs = corners.map((c) => c[0])
           const ys = corners.map((c) => c[1])
           const minX = Math.min(...xs)
@@ -448,11 +421,11 @@ export async function exportAnnotatedPdf(params: {
         }
         if (!ann.text.trim()) continue
         const pad = textPadding(ann.compact)
-        const font = await getFont(ann.fontFamily, ann.bold, ann.italic)
+        const { font, text } = await getFont(ann.text.replace(/\t/g, '    '), ann.fontFamily, ann.bold, ann.italic)
         // Text taken from a PDF line never wraps; typed text wraps inside its box
         const lines = ann.compact
-          ? ann.text.split(/\r?\n/)
-          : wrapTextLines(ann.text, font, ann.fontSize, ann.width - pad * 2)
+          ? text.split(/\r?\n/)
+          : wrapTextLines(text, font, ann.fontSize, ann.width - pad * 2)
         const lineHeight = ann.fontSize * lineHeightFactor(ann.compact)
         // Same baseline as the on-screen box, computed from the real font metrics
         const firstBaseline = baselineFromTop(ann.fontFamily, ann.fontSize, ann.compact)
@@ -462,13 +435,14 @@ export async function exportAnnotatedPdf(params: {
           if (!line) return
           const vx = ann.x + pad
           const vy = ann.y + firstBaseline + idx * lineHeight
-          const [px, py] = vpToPdf(vx, vy)
+          const at = spun(ann, vx, vy)
+          const [px, py] = vpToPdf(at.x, at.y)
           drawTextLine(outPage, font, line, {
             x: px,
             y: py,
             size: ann.fontSize,
             color: col,
-            rotation: totalRotation,
+            rotation: totalRotation - boxRot(ann),
             charSpacing: ann.letterSpacing ?? 0,
           })
         })
@@ -490,10 +464,9 @@ export async function exportAnnotatedPdf(params: {
     }
 
     if (decor) {
-      const font = await getFont('Helvetica', false, false)
-      const bold = await getFont('Helvetica', true, false)
       // Draws text whose baseline-left sits at visual (vx, vy) (y down), rotated by `ang` degrees counter-clockwise on screen.
-      const put = (text: string, f: PDFFont, size: number, cx: number, cy: number, ang: number, color: string, opacity = 1) => {
+      const put = async (raw: string, isBold: boolean, size: number, cx: number, cy: number, ang: number, color: string, opacity = 1) => {
+        const { font: f, text } = await getFont(raw, 'Helvetica', isBold, false)
         const w = f.widthOfTextAtSize(text, size)
         const rad = (ang * Math.PI) / 180
         const ux = Math.cos(rad), uy = -Math.sin(rad) // visual unit vector along the text
@@ -504,29 +477,25 @@ export async function exportAnnotatedPdf(params: {
         const theta = (Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI
         outPage.drawText(text, { x: p0[0], y: p0[1], size, font: f, color: hexToRgb(color), rotate: degrees(theta), opacity })
       }
-      if (decor.watermark?.text) put(decor.watermark.text, bold, decor.watermark.size, vw / 2, vh / 2, decor.watermark.angle, decor.watermark.color, decor.watermark.opacity)
+      if (decor.watermark?.text) await put(decor.watermark.text, true, decor.watermark.size, vw / 2, vh / 2, decor.watermark.angle, decor.watermark.color, decor.watermark.opacity)
       const hs = decor.hfSize ?? 10, hc = decor.hfColor ?? '#374151'
-      if (decor.header) put(decor.header, font, hs, vw / 2, 20 + hs / 2, 0, hc)
-      if (decor.footer) put(decor.footer, font, hs, vw / 2, vh - 20 - hs / 2, 0, hc)
+      if (decor.header) await put(decor.header, false, hs, vw / 2, 20 + hs / 2, 0, hc)
+      if (decor.footer) await put(decor.footer, false, hs, vw / 2, vh - 20 - hs / 2, 0, hc)
       const pn = decor.pageNumbers
       if (pn && !(pn.skipFirst && pageNo === 1)) {
-        const label = pn.format.replace('{n}', String(pageNo + pn.start - 1)).replace('{total}', String(pages.length))
+        const label = pn.format.replaceAll('{n}', String(pageNo + pn.start - 1)).replaceAll('{total}', String(pages.length + pn.start - 1))
+        const { font } = await getFont(label, 'Helvetica', false, false)
         const w = font.widthOfTextAtSize(label, pn.size)
         const cy = pn.pos.startsWith('top') ? 24 + pn.size / 2 : vh - 24 - pn.size / 2
         const cx = pn.pos.endsWith('center') ? vw / 2 : pn.pos.endsWith('right') ? vw - 36 - w / 2 : 36 + w / 2
-        put(label, font, pn.size, cx, cy, 0, pn.color)
+        await put(label, false, pn.size, cx, cy, 0, pn.color)
       }
     }
   }
 
-  try {
-    outDoc.getForm().flatten()
-  } catch {
-    // Document has no AcroForm
-  }
-
+  await pruneUnreachable(outDoc) // nothing of the deleted pages may stay in the file
   const saved = await outDoc.save()
-  if (!flatten) return saved
+  if (!flatten) return { bytes: saved, covered: [...covered].sort((a, b) => a - b) }
 
   // Full rasterized flatten: render each exported page at 2x DPI so text, forms, and annotations become non-editable images
   const pdfjs = await import('pdfjs-dist')
@@ -552,5 +521,5 @@ export async function exportAnnotatedPdf(params: {
     const flatPage = flatDoc.addPage([baseVp.width, baseVp.height])
     flatPage.drawImage(img, { x: 0, y: 0, width: baseVp.width, height: baseVp.height })
   }
-  return await flatDoc.save()
+  return { bytes: await flatDoc.save(), covered: [] }
 }

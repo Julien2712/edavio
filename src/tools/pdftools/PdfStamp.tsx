@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib'
+import { editablePdfBytes, isPasswordError } from '../shared/pdfCrypto'
+import { fontSource, pageView } from '../shared/pdfDraw'
 import { Download, Eraser, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
@@ -11,14 +13,13 @@ import { Chip, DropZone, FileList, Panel } from './ui'
 export type StampMode = 'watermark' | 'numbers' | 'sign'
 
 const hexRgb = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255)
-/** the standard fonts only cover WinAnsi */
-const clean = (s: string) => s.replace(/[^\x20-\x7e\xa0-\xff]/g, '?')
 const POS = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'] as const
 type Pos = (typeof POS)[number]
 
+/** Bottom-left corner of the content, in displayed coordinates (y down) */
 function place(pos: Pos, pw: number, ph: number, w: number, h: number, m = 28) {
   const x = pos.endsWith('l') ? m : pos.endsWith('r') ? pw - w - m : (pw - w) / 2
-  const y = pos.startsWith('t') ? ph - h - m : m
+  const y = pos.startsWith('t') ? m + h : ph - m
   return { x, y }
 }
 
@@ -29,7 +30,7 @@ export default function PdfStampPage({ mode }: { mode: StampMode }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   // watermark
-  const [text, setText] = useState('CONFIDENTIAL')
+  const [text, setText] = useState(() => t('tools.pdfEditor.stamps.confidential'))
   const [size, setSize] = useState(64)
   const [opacity, setOpacity] = useState(0.18)
   const [angle, setAngle] = useState(45)
@@ -76,17 +77,16 @@ export default function PdfStampPage({ mode }: { mode: StampMode }) {
       const png = mode === 'sign' ? await sigPng() : null
       const outs: { name: string; blob: Blob }[] = []
       for (const f of files) {
-        const doc = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true })
+        const doc = await PDFDocument.load(await editablePdfBytes(new Uint8Array(await f.arrayBuffer())))
         const pages = doc.getPages()
-        const font = await doc.embedFont(StandardFonts.HelveticaBold)
-        const reg = await doc.embedFont(StandardFonts.Helvetica)
+        const pickFont = fontSource(doc)
         if (mode === 'watermark') {
-          const label = clean(text)
+          const { font, text: label } = await pickFont(text, StandardFonts.HelveticaBold, null, true)
           const nRows = Math.max(1, rows), nCols = Math.max(1, cols)
           const a = (angle * Math.PI) / 180
           const fillColor = hexRgb(color)
           pages.forEach((p) => {
-            const { width, height } = p.getSize()
+            const { width, height, rotation, toPdf } = pageView(p)
             const cellW = width / nCols, cellH = height / nRows
             for (let r = 0; r < nRows; r++) {
               for (let col = 0; col < nCols; col++) {
@@ -103,29 +103,33 @@ export default function PdfStampPage({ mode }: { mode: StampMode }) {
                 }
                 const w = font.widthOfTextAtSize(label, s)
                 const cx = cellW * (col + 0.5)
-                const cy = height - cellH * (r + 0.5)
+                const cy = cellH * (r + 0.5)
                 // centre the rotated text on its tile
-                p.drawText(label, { x: cx - (w / 2) * Math.cos(a) + (s / 3) * Math.sin(a), y: cy - (w / 2) * Math.sin(a) - (s / 3) * Math.cos(a), size: s, font, color: fillColor, opacity, rotate: degrees(angle) })
+                const [x, y] = toPdf(cx - (w / 2) * Math.cos(a) + (s / 3) * Math.sin(a), cy + (w / 2) * Math.sin(a) + (s / 3) * Math.cos(a))
+                p.drawText(label, { x, y, size: s, font, color: fillColor, opacity, rotate: degrees(angle + rotation) })
               }
             }
           })
         } else if (mode === 'numbers') {
-          pages.forEach((p, i) => {
-            if (skipFirst && i === 0) return
-            const label = clean(fmt.replace('{n}', String(i + start)).replace('{total}', String(pages.length + start - 1)))
-            const { width, height } = p.getSize()
+          for (const [i, p] of pages.entries()) {
+            if (skipFirst && i === 0) continue
+            const { font: reg, text: label } = await pickFont(fmt.replaceAll('{n}', String(i + start)).replaceAll('{total}', String(pages.length + start - 1)), StandardFonts.Helvetica)
+            const { width, height, rotation, toPdf } = pageView(p)
             const w = reg.widthOfTextAtSize(label, 10)
-            const { x, y } = place(pos, width, height, w, 10)
-            p.drawText(label, { x, y, size: 10, font: reg, color: rgb(0.2, 0.2, 0.2) })
-          })
+            const at = place(pos, width, height, w, 10)
+            const [x, y] = toPdf(at.x, at.y)
+            p.drawText(label, { x, y, size: 10, font: reg, color: rgb(0.2, 0.2, 0.2), rotate: degrees(rotation) })
+          }
         } else if (png) {
           const img = await doc.embedPng(png)
           const idx = sigPages === 'all' ? pages.map((_, i) => i) : sigPages === 'first' ? [0] : sigPages === 'last' ? [pages.length - 1] : parseRanges(sigPages, pages.length).flat().map((n) => n - 1)
-          for (const i of idx) {
-            const p = pages[i]!; const { width, height } = p.getSize()
+          if (!idx.length) { setMsg({ ok: false, text: c('badPages', { name: f.name, n: pages.length }) }); return }
+          for (const i of new Set(idx)) {
+            const p = pages[i]!; const { width, height, rotation, toPdf } = pageView(p)
             const h = (sigW * img.height) / img.width
-            const { x, y } = place(pos, width, height, sigW, h, 36)
-            p.drawImage(img, { x, y, width: sigW, height: h })
+            const at = place(pos, width, height, sigW, h, 36)
+            const [x, y] = toPdf(at.x, at.y)
+            p.drawImage(img, { x, y, width: sigW, height: h, rotate: degrees(rotation) })
           }
         }
         outs.push({ name: `${baseName(f.name)}-${mode === 'watermark' ? 'watermark' : mode === 'numbers' ? 'numbered' : 'signed'}.pdf`, blob: new Blob([(await doc.save()) as BlobPart], { type: 'application/pdf' }) })
@@ -133,7 +137,7 @@ export default function PdfStampPage({ mode }: { mode: StampMode }) {
       if (outs.length === 1) saveBlob(outs[0]!.blob, outs[0]!.name)
       else saveBlob(await zipFiles(outs), 'pdfs.zip')
       setMsg({ ok: true, text: c('done') })
-    } catch (e) { console.error(e); setMsg({ ok: false, text: c('error') }) } finally { setBusy(false) }
+    } catch (e) { console.error(e); setMsg({ ok: false, text: isPasswordError(e) ? (t as unknown as (k: string) => string)('compressor.encrypted') : c('error') }) } finally { setBusy(false) }
   }
 
   const field = 'h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm outline-none focus:border-[var(--color-accent)]'

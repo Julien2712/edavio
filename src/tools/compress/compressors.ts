@@ -1,5 +1,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib'
 import JSZip from 'jszip'
+import i18n from '@/core/i18n'
+import { ToolError } from '../shared/util'
 
 export type Level = 'light' | 'balanced' | 'max'
 
@@ -62,18 +64,23 @@ export async function compressPdf(file: File, level: Level | Profile, stripMeta:
   const before = file.size
   const bytes = new Uint8Array(await file.arrayBuffer())
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
+  // rewriting an encrypted file would leave it unreadable, even with its password
+  if (doc.isEncrypted) throw new ToolError(i18n.t('compressor.encrypted'))
   const ctx = doc.context
   const images: [PDFRef, PDFRawStream][] = []
   for (const [ref, obj] of ctx.enumerateIndirectObjects()) {
     if (obj instanceof PDFRawStream && nameOf(obj.dict.lookup(PDFName.of('Subtype'))) === 'Image') images.push([ref, obj])
   }
+  // transparency masks are images too, but must stay untouched grey-level data
+  const masks = new Set<PDFRef>()
+  for (const [, st] of images) for (const k of ['SMask', 'Mask']) { const m = st.dict.get(PDFName.of(k)); if (m instanceof PDFRef) masks.add(m) }
   let done = 0
   for (const [ref, st] of images) {
     done++
     onProgress?.(done / Math.max(1, images.length) * 0.9)
     try {
       const d = st.dict
-      if (d.lookup(PDFName.of('ImageMask')) || d.has(PDFName.of('Mask'))) continue
+      if (d.lookup(PDFName.of('ImageMask')) || d.has(PDFName.of('Mask')) || d.has(PDFName.of('Decode')) || masks.has(ref)) continue
       const w = numOf(d.lookup(PDFName.of('Width'))), h = numOf(d.lookup(PDFName.of('Height')))
       if (!w || !h) continue
       const raw = st.getContents()
@@ -82,7 +89,7 @@ export async function compressPdf(file: File, level: Level | Profile, stripMeta:
       let bmp: ImageBitmap | null = null
       let cs: 'DeviceRGB' | 'DeviceGray' = 'DeviceRGB'
       if (filters.length === 1 && filters[0] === 'DCTDecode') {
-        bmp = await createImageBitmap(new Blob([raw as BlobPart], { type: 'image/jpeg' }))
+        bmp = await createImageBitmap(new Blob([raw as BlobPart], { type: 'image/jpeg' }), { imageOrientation: 'none' })
         const c0 = d.lookup(PDFName.of('ColorSpace'))
         cs = nameOf(c0) === 'DeviceGray' ? 'DeviceGray' : 'DeviceRGB'
       } else if (filters.length <= 1 && (filters[0] === undefined || filters[0] === 'FlateDecode')) {
@@ -181,6 +188,9 @@ export async function compressZipDocument(file: File, level: Level, onProgress?:
       // keep original
     }
   }
+  // EPUB and OpenDocument identify themselves with a first entry that must not be compressed
+  const mimetype = await zip.file('mimetype')?.async('uint8array')
+  if (mimetype) zip.file('mimetype', mimetype, { compression: 'STORE' })
   const out = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 9 }, mimeType: file.type })
   onProgress?.(1)
   const unchanged = out.size >= before
@@ -219,8 +229,18 @@ async function decodeImage(file: File): Promise<ImageBitmap> {
   }
 }
 
+async function isAnimatedGif(file: File): Promise<boolean> {
+  if (!/\.gif$/i.test(file.name)) return false
+  const b = new Uint8Array(await file.arrayBuffer())
+  let frames = 0
+  for (let i = 0; i + 2 < b.length && frames < 2; i++) if (b[i] === 0x21 && b[i + 1] === 0xf9 && b[i + 2] === 4) frames++
+  return frames > 1
+}
+
 export async function compressImage(file: File, level: Level, opts: ImageOptions = { format: 'auto' }): Promise<CompressResult> {
   const before = file.size
+  // the canvas only keeps the first frame
+  if (opts.format === 'auto' && await isAnimatedGif(file)) return { blob: file, name: file.name, before, after: before, unchanged: true }
   const bmp = await decodeImage(file)
   const prof = PROFILE[level]
   const same = file.type === 'image/png' ? 'image/png' : file.type === 'image/jpeg' ? 'image/jpeg' : 'image/webp'
@@ -237,7 +257,7 @@ export async function compressImage(file: File, level: Level, opts: ImageOptions
   const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg'
   const converted = type !== same
   const unchanged = !converted && blob.size >= before
-  return { blob: unchanged ? file : blob, name: file.name.replace(/\.[^.]+$/, '') + `-compressed.${ext}`, before, after: unchanged ? before : blob.size, unchanged }
+  return { blob: unchanged ? file : blob, name: unchanged ? file.name : file.name.replace(/\.[^.]+$/, '') + `-compressed.${ext}`, before, after: unchanged ? before : blob.size, unchanged }
 }
 
 // ── audio / video (re-encoded in the browser, plays in real time) ────────────
@@ -299,7 +319,7 @@ export async function compressMedia(file: File, level: Level, onProgress?: Progr
     const blob = new Blob(chunks, { type: mime.split(';')[0] })
     onProgress?.(1)
     const unchanged = !force && blob.size >= before
-    return { blob: unchanged ? file : blob, name: file.name.replace(/\.[^.]+$/, '') + (force ? '.webm' : '-compressed.webm'), before, after: unchanged ? before : blob.size, unchanged }
+    return { blob: unchanged ? file : blob, name: unchanged ? file.name : file.name.replace(/\.[^.]+$/, '') + (force ? '.webm' : '-compressed.webm'), before, after: unchanged ? before : blob.size, unchanged }
   } finally {
     URL.revokeObjectURL(url)
   }

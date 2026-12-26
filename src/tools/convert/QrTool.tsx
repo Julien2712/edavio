@@ -48,6 +48,7 @@ export default function QrToolPage() {
       const bmp = await createImageBitmap(file)
       const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height
       const g = cv.getContext('2d', { willReadFrequently: true })!
+      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height) // codes on a transparent background
       g.drawImage(bmp, 0, 0)
       const data = g.getImageData(0, 0, cv.width, cv.height)
       const code = jsQR(data.data, data.width, data.height)

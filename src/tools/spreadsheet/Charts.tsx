@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import i18nCore from '@/core/i18n'
 import { X } from 'lucide-react'
 import type { ChartDef } from './model'
 import type { V } from './formula'
@@ -101,7 +102,7 @@ export function ChartView({ def, data, zoom, selected, onSelect, onChange, onDel
           {body}
           {legend && data.series.map((s, i) => <g key={i} transform={`translate(${padL + i * 80} ${H - 10})`}><rect y={-8} width={9} height={9} fill={COLORS[i % COLORS.length]} /><text x={13} fontSize={10} fill="var(--xl-text-2)">{s.name.slice(0, 10)}</text></g>)}
         </svg>
-        {selected && <button type="button" aria-label="Delete chart" onPointerDown={(e) => e.stopPropagation()} onClick={onDelete} className="absolute right-1 top-1 rounded p-0.5 text-slate-500 hover:bg-slate-100"><X size={13} /></button>}
+        {selected && <button type="button" aria-label={i18nCore.t('a11y.delete')} onPointerDown={(e) => e.stopPropagation()} onClick={onDelete} className="absolute right-1 top-1 rounded p-0.5 text-slate-500 hover:bg-slate-100"><X size={13} /></button>}
         <div onPointerDown={down('size')} onPointerMove={move} onPointerUp={up} className="absolute bottom-0 right-0 size-3 cursor-nwse-resize rounded-tl bg-emerald-600" />
       </div>
     </div>

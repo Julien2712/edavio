@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { ToolRegistry } from '@/tools'
 import { TabIdContext, useWorkspace, type TabInit } from './WorkspaceContext'
 import { TabRouteContext } from './tabRouter'
+import { TabActiveContext } from './tabActive'
 
 export const isEditorRoute = (pathname: string) => ToolRegistry.list().some((t) => t.section === 'edit' && t.component && t.route === pathname)
 
@@ -141,9 +142,11 @@ export function WorkspaceHost({ visible }: { visible: boolean }) {
           <div key={tab.id} className={cn('min-h-0 flex-1 flex-col overflow-y-auto', shown ? 'flex' : 'hidden')}>
             <TabIdContext.Provider value={tab.id}>
               <TabRouteContext.Provider value={{ route: tab.route, state: tab.init, clear: () => ws.clearInit(tab.id) }}>
-                <Suspense fallback={null}>
-                  <Component />
-                </Suspense>
+                <TabActiveContext.Provider value={shown}>
+                  <Suspense fallback={null}>
+                    <Component />
+                  </Suspense>
+                </TabActiveContext.Provider>
               </TabRouteContext.Provider>
             </TabIdContext.Provider>
           </div>

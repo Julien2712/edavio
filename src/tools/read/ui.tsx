@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
 import { Upload, X } from 'lucide-react'
 import { PlannedTool } from '../planned/PlannedTool'
@@ -45,7 +46,7 @@ export function ReaderFrame<T>({ toolId, formats, re, hint, multiple, load, chil
         <p className="text-xs text-[var(--color-text-tertiary)]">{hint}</p>
         {err && <p className="text-xs text-red-500">{r('error')}</p>}
       </div>
-      <input ref={input} type="file" aria-label="Open file" multiple={multiple} accept={formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) void open(e.target.files); e.target.value = '' }} />
+      <input ref={input} type="file" aria-label={i18nCore.t('a11y.openFile')} multiple={multiple} accept={formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) void open(e.target.files); e.target.value = '' }} />
     </PlannedTool>
   )
 }

@@ -20,6 +20,15 @@ export const KIND_ROUTE: Record<ProjectKind, string> = {
   presentation: '/presentations/edit',
 }
 
+const FILE_ROUTES: [RegExp, string][] = [
+  [/\.pdf$/i, '/pdf/edit'],
+  [/\.(docx|html?|md|markdown|txt|rtf)$/i, '/documents/edit'],
+  [/\.(xlsx|xlsm|xls|csv|tsv|ods)$/i, '/spreadsheets/edit'],
+  [/\.pptx$/i, '/presentations/edit'],
+]
+/** Editor that opens a file, from its extension. */
+export const routeForFile = (name: string) => FILE_ROUTES.find(([re]) => re.test(name))?.[1]
+
 export const isProjectFile = (f: File) => f.name.toLowerCase().endsWith(PROJECT_EXT)
 
 export function projectFilename(title?: string): string {

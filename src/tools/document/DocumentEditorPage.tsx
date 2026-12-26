@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from '@/workspace/tabRouter'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -45,7 +46,9 @@ import {
   stripExtension,
   type DocFormat,
 } from './docFormats'
+import { sanitizeHtml } from '../shared/text'
 import { TableOverlay } from './TableControls'
+import { LinkDialog } from './LinkDialog'
 
 const TEXT_COLORS = ['#18181b', '#4f46e5', '#0284c7', '#059669', '#d97706', '#dc2626', '#71717a']
 const HIGHLIGHT_COLORS = ['transparent', '#fef08a', '#bbf7d0', '#bfdbfe', '#fbcfe8', '#fed7aa']
@@ -174,7 +177,7 @@ function DropZone({
 
       <input
         ref={inputRef}
-        type="file" aria-label="Open file"
+        type="file" aria-label={i18nCore.t('a11y.openFile')}
         accept={ACCEPTED_DOCUMENT_EXTENSIONS}
         className="sr-only"
         onChange={handleChange}
@@ -223,9 +226,9 @@ export default function DocumentEditorPage() {
   const [editVersion, setEditVersion] = useState(0)
   const bumpVersion = useCallback(() => setEditVersion((v) => v + 1), [])
 
-  const { saveProject, openProjectFile } = useTabBridge({
+  const { saveProject, openProjectFile, openElsewhere, newElsewhere, markExported } = useTabBridge({
     hasContent: isOpen,
-    version: editVersion,
+    version: [editVersion],
     title: docTitle,
     getProject: (): ProjectFile => ({
       app: 'edavio', version: 1, kind: 'document', title: docTitle, savedAt: new Date().toISOString(),
@@ -266,6 +269,7 @@ export default function DocumentEditorPage() {
 
   const loadFile = useCallback(
     async (file: File) => {
+      if (openElsewhere(file)) return
       if (isProjectFile(file)) {
         try { await openProjectFile(file) } catch { setError(t('workspace.projectError')) }
         return
@@ -314,6 +318,7 @@ export default function DocumentEditorPage() {
       const d = state.project.data as { title: string; format: DocFormat; html: string }
       navigate(location.pathname, { replace: true, state: null })
       queueMicrotask(() => {
+        d.html = sanitizeHtml(d.html ?? '')
         pendingHtmlRef.current = d.html
         setDocTitle(d.title)
         setSourceFormat(d.format)
@@ -366,15 +371,35 @@ export default function DocumentEditorPage() {
 
   const handleInsertTable = useCallback(() => {
     const tableHtml =
-      '<table style="width:100%;table-layout:fixed"><colgroup><col style="width:33.33%"><col style="width:33.33%"><col style="width:33.34%"></colgroup><thead><tr><th>Colonne 1</th><th>Colonne 2</th><th>Colonne 3</th></tr></thead><tbody><tr><td>Cellule</td><td>Cellule</td><td>Cellule</td></tr><tr><td>Cellule</td><td>Cellule</td><td>Cellule</td></tr></tbody></table><p><br /></p>'
+      '<table style="width:100%;table-layout:fixed"><colgroup><col style="width:33.33%"><col style="width:33.33%"><col style="width:33.34%"></colgroup>' +
+      `<thead><tr>${[1, 2, 3].map((n) => `<th>${t('tools.documentEditor.tableHead', { n })}</th>`).join('')}</tr></thead>` +
+      `<tbody>${'<tr><td><br></td><td><br></td><td><br></td></tr>'.repeat(2)}</tbody></table><p><br /></p>`
     exec('insertHTML', tableHtml)
-  }, [exec])
+  }, [exec, t])
 
+  // the dialog takes the focus: remember where the link goes
+  const linkRange = useRef<Range | null>(null)
+  const [linkDialog, setLinkDialog] = useState<string | null>(null)
   const handleInsertLink = useCallback(() => {
-    const url = window.prompt('URL (https://...) :')
-    if (url && url.trim()) {
-      exec('createLink', url.trim())
-    }
+    const sel = window.getSelection()
+    const range = sel?.rangeCount ? sel.getRangeAt(0) : null
+    linkRange.current = range && editorRef.current?.contains(range.commonAncestorContainer) ? range.cloneRange() : null
+    const at = linkRange.current?.startContainer
+    const link = (at instanceof Element ? at : at?.parentElement)?.closest('a')
+    if (link && linkRange.current?.collapsed) linkRange.current.selectNodeContents(link)
+    setLinkDialog(link?.getAttribute('href') ?? '')
+  }, [])
+  const insertLink = useCallback((url: string) => {
+    setLinkDialog(null)
+    editorRef.current?.focus()
+    const sel = window.getSelection()
+    if (linkRange.current && sel) { sel.removeAllRanges(); sel.addRange(linkRange.current) }
+    if (sel?.isCollapsed) {
+      const a = document.createElement('a')
+      a.href = url
+      a.textContent = url.replace(/^mailto:/i, '')
+      exec('insertHTML', a.outerHTML)
+    } else exec('createLink', url)
   }, [exec])
 
   const handleExport = useCallback(
@@ -393,6 +418,8 @@ export default function DocumentEditorPage() {
         } else {
           downloadBlob(exportDocumentAsTxt(html), `${baseName}.txt`)
         }
+        // the document now exists in a file that keeps its formatting (or in the format it came from)
+        if (target === 'docx' || target === sourceFormat) markExported()
         setNotice(t('tools.documentEditor.exportSuccess'))
         setTimeout(() => setNotice(null), 2500)
       } catch (err) {
@@ -402,7 +429,7 @@ export default function DocumentEditorPage() {
         setExporting(false)
       }
     },
-    [docTitle, t],
+    [docTitle, sourceFormat, markExported, t],
   )
 
   if (!isOpen) {
@@ -472,7 +499,7 @@ export default function DocumentEditorPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={createBlankDocument}
+            onClick={newElsewhere}
             title={t('tools.documentEditor.newBlank')}
           >
             <FilePlus2 className="size-4" />
@@ -523,14 +550,14 @@ export default function DocumentEditorPage() {
                   onSelect={() => void handleExport('html')}
                   className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-primary)] outline-none hover:bg-[var(--color-surface-sunken)]"
                 >
-                  <span>Page web (.html)</span>
+                  <span>{t('tools.documentEditor.webPage')} (.html)</span>
                   <span className="font-mono text-[10px] text-[var(--color-text-tertiary)]">HTML</span>
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   onSelect={() => void handleExport('txt')}
                   className="flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-[var(--color-text-primary)] outline-none hover:bg-[var(--color-surface-sunken)]"
                 >
-                  <span>Texte brut (.txt)</span>
+                  <span>{t('tools.documentEditor.plainText')} (.txt)</span>
                   <span className="font-mono text-[10px] text-[var(--color-text-tertiary)]">TXT</span>
                 </DropdownMenu.Item>
               </DropdownMenu.Content>
@@ -715,9 +742,10 @@ export default function DocumentEditorPage() {
         </div>
       </div>
 
+      {linkDialog !== null && <LinkDialog initial={linkDialog} onClose={() => setLinkDialog(null)} onSubmit={insertLink} />}
       <input
         ref={openFileInputRef}
-        type="file" aria-label="Open file"
+        type="file" aria-label={i18nCore.t('a11y.openFile')}
         accept={ACCEPTED_DOCUMENT_EXTENSIONS}
         className="sr-only"
         onChange={(e) => {
@@ -728,7 +756,7 @@ export default function DocumentEditorPage() {
       />
       <input
         ref={insertImageInputRef}
-        type="file" aria-label="Open file"
+        type="file" aria-label={i18nCore.t('a11y.openFile')}
         accept="image/png,image/jpeg,image/webp,image/gif"
         className="sr-only"
         onChange={handleInsertImage}

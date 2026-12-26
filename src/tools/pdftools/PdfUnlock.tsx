@@ -4,7 +4,7 @@ import { Download, KeyRound, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
 import { baseName, saveBlob, zipFiles } from '../shared/util'
-import { decryptPdf, tryCommonPasswords } from '../shared/pdfCrypto'
+import { decryptPdf, isPasswordError, tryCommonPasswords } from '../shared/pdfCrypto'
 import { DropZone, FileList, Panel } from './ui'
 
 export default function PdfUnlockPage() {
@@ -29,7 +29,7 @@ export default function PdfUnlockPage() {
       setMsg({ ok: true, text: c('done') })
     } catch (e) {
       console.error(e)
-      setMsg({ ok: false, text: /password/i.test(String((e as Error).message)) ? c('wrong') : c('error') })
+      setMsg({ ok: false, text: isPasswordError(e) ? c('wrong') : c('error') })
     } finally { setBusy(false) }
   }
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
+import { readText } from '../shared/text'
 import { baseName, saveBlob, zipFiles } from '../shared/util'
 import { DropZone, FileList, Panel } from '../pdftools/ui'
 
@@ -29,21 +30,24 @@ export default function FindReplacePage() {
     if (!find) return null
     try {
       let pattern = useRegex ? find : escapeRe(find)
-      if (wholeWord) pattern = `\\b${pattern}\\b`
-      return new RegExp(pattern, caseSensitive ? 'g' : 'gi')
+      // \b only knows ASCII letters: "été" would never be a whole word
+      if (wholeWord) pattern = `(?<![\\p{L}\\p{N}_])(?:${pattern})(?![\\p{L}\\p{N}_])`
+      return new RegExp(pattern, (caseSensitive ? 'g' : 'gi') + (wholeWord ? 'u' : ''))
     } catch { return null }
   }
 
   const run = async (preview: boolean) => {
     const re = buildRe()
-    if (!re || !files.length) return
+    if (!re) { if (find) setMsg({ ok: false, text: c('badRegex') }); return }
+    if (!files.length) return
     setBusy(true); setMsg(null)
     try {
       const outs: Result[] = []
       for (const f of files) {
-        const text = await f.text()
-        let count = 0
-        const next = text.replace(re, () => { count++; return replace })
+        const text = await readText(f)
+        const count = [...text.matchAll(re)].length
+        // $1, $2… only mean something in a regular expression
+        const next = useRegex ? text.replace(re, replace) : text.replace(re, () => replace)
         outs.push({ name: f.name, count, blob: new Blob([next], { type: f.type || 'text/plain' }) })
       }
       setResults(outs)
@@ -53,7 +57,7 @@ export default function FindReplacePage() {
       }
       const changed = outs.filter((o) => o.count > 0)
       if (!changed.length) { setMsg({ ok: false, text: c('noMatch') }); return }
-      if (changed.length === 1) saveBlob(changed[0]!.blob, changed[0]!.name)
+      if (changed.length === 1) saveBlob(changed[0]!.blob, `${baseName(changed[0]!.name)}-edited${changed[0]!.name.slice(baseName(changed[0]!.name).length)}`)
       else saveBlob(await zipFiles(changed.map((o) => ({ name: `${baseName(o.name)}-edited${o.name.slice(baseName(o.name).length)}`, blob: o.blob }))), 'files-edited.zip')
       setMsg({ ok: true, text: c('done', { n: changed.length }) })
     } catch (e) { console.error(e); setMsg({ ok: false, text: c('error') }) } finally { setBusy(false) }

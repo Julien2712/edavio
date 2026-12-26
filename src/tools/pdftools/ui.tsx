@@ -1,4 +1,5 @@
 import { useRef, type ReactNode } from 'react'
+import i18nCore from '@/core/i18n'
 import { FileText, Upload, X } from 'lucide-react'
 import { fmtSize } from '../shared/util'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,7 @@ export function DropZone({ accept, re, multiple, onFiles, label, hint, compact }
         <p className="text-sm font-medium text-[var(--color-text-primary)]">{label}</p>
         {hint && <p className="text-xs text-[var(--color-text-tertiary)]">{hint}</p>}
       </div>
-      <input ref={input} aria-label="Select files" type="file" multiple={multiple} accept={accept} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) take(e.target.files); e.target.value = '' }} />
+      <input ref={input} aria-label={i18nCore.t('a11y.selectFiles')} type="file" multiple={multiple} accept={accept} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) take(e.target.files); e.target.value = '' }} />
     </>
   )
 }
@@ -42,7 +43,7 @@ export function FileList({ files, onRemove, disabled }: { files: File[]; onRemov
         <li key={`${f.name}-${i}`} className="flex items-center gap-3 px-4 py-2.5">
           <FileText className="size-4 text-[var(--color-text-tertiary)]" aria-hidden /><span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
           <span className="text-xs text-[var(--color-text-tertiary)]">{fmtSize(f.size)}</span>
-          {!disabled && <button type="button" aria-label="Remove" className="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]" onClick={() => onRemove(i)}><X className="size-4" /></button>}
+          {!disabled && <button type="button" aria-label={i18nCore.t('a11y.remove')} className="text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]" onClick={() => onRemove(i)}><X className="size-4" /></button>}
         </li>
       ))}
     </ul>

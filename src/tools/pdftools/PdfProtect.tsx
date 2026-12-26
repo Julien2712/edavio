@@ -4,6 +4,7 @@ import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
 import { baseName, saveBlob, zipFiles } from '../shared/util'
+import { editablePdfBytes, encryptPdf, isPasswordError } from '../shared/pdfCrypto'
 import { DropZone, FileList, Panel } from './ui'
 
 const randomPw = () => Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 24)
@@ -23,23 +24,19 @@ export default function PdfProtectPage() {
   const run = async () => {
     setBusy(true); setMsg(null)
     try {
-      const { PDFDocument } = await import('pdf-lib-plus-encrypt')
       const outs: { name: string; blob: Blob }[] = []
       for (const file of files) {
-        const doc = await PDFDocument.load(await file.arrayBuffer())
-        doc.encrypt({
-          userPassword: pw,
-          ownerPassword: randomPw(), // the owner key is random: permissions cannot be lifted without it
-          permissions: { printing: print ? 'highResolution' : false, copying: copy, modifying: edit, annotating: edit, fillingForms: edit, contentAccessibility: true, documentAssembly: edit },
-        })
-        outs.push({ name: `${baseName(file.name)}-protected.pdf`, blob: new Blob([(await doc.save()) as BlobPart], { type: 'application/pdf' }) })
+        const source = await editablePdfBytes(new Uint8Array(await file.arrayBuffer()))
+        // the owner key is random: permissions cannot be lifted without it
+        const data = await encryptPdf(source, pw, randomPw(), { print, copy, edit })
+        outs.push({ name: `${baseName(file.name)}-protected.pdf`, blob: new Blob([data as BlobPart], { type: 'application/pdf' }) })
       }
       if (outs.length === 1) saveBlob(outs[0]!.blob, outs[0]!.name)
       else saveBlob(await zipFiles(outs), 'protected-pdfs.zip')
       setMsg({ ok: true, text: c('done') })
     } catch (e) {
       console.error(e)
-      setMsg({ ok: false, text: /encrypt/i.test(String((e as Error).message)) ? c('alreadyEncrypted') : c('error') })
+      setMsg({ ok: false, text: isPasswordError(e) || /encrypt/i.test(String((e as Error).message)) ? c('alreadyEncrypted') : c('error') })
     } finally { setBusy(false) }
   }
   const valid = files.length > 0 && pw.length >= 4 && pw === pw2

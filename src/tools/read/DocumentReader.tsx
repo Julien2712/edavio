@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
-import mammoth from 'mammoth'
+import { importDocumentFile } from '../document/docFormats'
+import { readWorkbook } from '../shared/sheets'
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Moon, Plus, Search, Sun } from 'lucide-react'
 import { loadPdfJs } from '../shared/util'
 import { importPptx } from '../presentation/pptxImport'
@@ -17,9 +18,9 @@ type Doc =
 async function load([f]: File[]): Promise<Doc> {
   const name = f!.name
   if (/\.pdf$/i.test(name)) { const pdfjs = await loadPdfJs(); return { kind: 'pdf', name, pdf: await pdfjs.getDocument({ data: new Uint8Array(await f!.arrayBuffer()) }).promise } }
-  if (/\.docx$/i.test(name)) return { kind: 'html', name, html: (await mammoth.convertToHtml({ arrayBuffer: await f!.arrayBuffer() })).value }
+  if (/\.docx$/i.test(name)) return { kind: 'html', name, html: (await importDocumentFile(f!)).html }
   if (/\.pptx$/i.test(name)) return { kind: 'deck', name, deck: (await importPptx(f!)).deck }
-  return { kind: 'sheet', name, book: XLSX.read(await f!.arrayBuffer(), { type: 'array', cellDates: true }) }
+  return { kind: 'sheet', name, book: await readWorkbook(f!) }
 }
 
 export default function DocumentReaderPage() {

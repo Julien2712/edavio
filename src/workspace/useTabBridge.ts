@@ -1,59 +1,63 @@
-import { useContext, useEffect, useRef } from 'react'
-import { TabIdContext, useWorkspace } from './WorkspaceContext'
+import { useCallback, useContext, useEffect, useRef } from 'react'
+import { TabIdContext, sameVersion, useWorkspace } from './WorkspaceContext'
 import type { ProjectFile } from './project'
 
+const NEVER_SAVED: readonly unknown[] = [Symbol('never saved')]
+
 /**
- * Connects an editor to its workspace tab: title, "has content" flag (drives the close confirmation)
+ * Connects an editor to its workspace tab: title, "has content" flag, unsaved-work dot
  * and the project serializer used for .edavio files.
  *
- * `version` is any value that changes every time the document's content changes (an undo-stack
- * length, a history index…). It drives the tab's unsaved-work dot: saving clears it centrally
- * (see WorkspaceContext.saveProject), the editor only has to report when something changed.
+ * `version` lists the immutable values that make up the content (state objects, a counter…).
+ * The document is dirty when they differ from the ones captured at the last save or at opening,
+ * so undoing back to the saved state clears the dot, and edits made while a save runs keep it.
  */
-export function useTabBridge(opts: { hasContent: boolean; title?: string; version?: number | string; getProject?: () => Promise<ProjectFile> | ProjectFile }) {
+export function useTabBridge(opts: { hasContent: boolean; title?: string; version: readonly unknown[]; getProject: () => Promise<ProjectFile> | ProjectFile }) {
   const id = useContext(TabIdContext)
   const ws = useWorkspace()
-  const getRef = useRef(opts.getProject)
-  getRef.current = opts.getProject
+  const optsRef = useRef(opts)
+  optsRef.current = opts
+  const baseline = useRef<readonly unknown[] | null>(null)
 
   useEffect(() => {
     if (id) ws.patch(id, { hasContent: opts.hasContent, ...(opts.title ? { title: opts.title } : {}) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, opts.hasContent, opts.title])
 
-  // A fresh document just loaded (or one got replaced in the same tab): whatever `version`
-  // is at that moment is the baseline, not an edit, so it must not light up the dot. Only a
-  // version that moves away from that baseline afterwards counts as a real change — using a
-  // one-shot flag here would be wrong whenever the load itself doesn't change `version` (e.g.
-  // a history index reset back to the same 0 it already was), since it would then stay armed
-  // and silently swallow the user's very first real edit.
-  const wasOpen = useRef(false)
-  const baseline = useRef(opts.version)
-  useEffect(() => {
-    if (opts.hasContent && !wasOpen.current) baseline.current = opts.version
-    wasOpen.current = opts.hasContent
+  const refresh = useCallback(() => {
+    if (!id) return
+    const { hasContent, version } = optsRef.current
+    // what a document looks like when it finishes loading is the reference, not an edit
+    if (!hasContent) baseline.current = null
+    else baseline.current ??= ws.tabsRef.current.find((x) => x.id === id)?.recovered ? NEVER_SAVED : version
+    ws.patch(id, { dirty: hasContent && !sameVersion(version, baseline.current!) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts.hasContent])
+  }, [id])
 
-  useEffect(() => {
-    if (!id || opts.version === undefined) return
-    if (opts.version === baseline.current) return
-    if (opts.hasContent) ws.patch(id, { dirty: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opts.version])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(refresh, [refresh, opts.hasContent, ...opts.version])
 
   useEffect(() => {
     if (!id) return
-    ws.registerSaver(id, () => {
-      if (!getRef.current) throw new Error('no project')
-      return getRef.current()
+    ws.registerSaver(id, {
+      project: () => optsRef.current.getProject(),
+      version: () => optsRef.current.version,
+      markSaved: (v) => { baseline.current = v; refresh() },
     })
     return () => ws.registerSaver(id, null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
+  }, [id, refresh])
 
   return {
     saveProject: () => (id ? ws.saveProject(id) : Promise.resolve(false)),
     openProjectFile: ws.openProjectFile,
+    markExported: () => { if (id) ws.markExported(id) },
+    newElsewhere: () => { const route = ws.tabsRef.current.find((x) => x.id === id)?.route; if (route) ws.open(route, { newBlank: true }) },
+    /** A tab that already holds a document never gets it replaced: the file opens in its own tab. */
+    openElsewhere: (file: File) => {
+      if (!optsRef.current.hasContent) return false
+      void ws.openFile(file)
+      return true
+    },
   }
 }

@@ -3,6 +3,7 @@ import { parseChart, renderChart } from './pptxChart'
 import {
   DEFAULT_FONT, DEFAULT_H, DEFAULT_W, newShape, uid,
   type Align, type Deck, type GeomKind, type Para, type Run, type Slide, type SlideEl, type TableEl, type VAlign,
+  type Transition, type TransitionType,
 } from './model'
 
 const EMU = 9525 // EMU per CSS px
@@ -442,7 +443,8 @@ async function pushBlip(blipFill: X | null, xf: Xf, pc: PartCtx, out: SlideEl[])
     const v = (n: string) => Number(attr(sr, n) ?? 0) / 100000
     src = await cropImage(src, v('l'), v('t'), v('r'), v('b'))
   }
-  out.push({ id: uid(), kind: 'image', src, x: xf.x, y: xf.y, w: xf.w, h: xf.h, rot: xf.rot, flipH: xf.flipH, flipV: xf.flipV, locked: pc.locked })
+  const amt = Number(attr(kid(blip, 'alphaModFix'), 'amt') ?? 100000) / 100000
+  out.push({ id: uid(), kind: 'image', src, ...(amt >= 0 && amt < 1 ? { alpha: amt } : {}), x: xf.x, y: xf.y, w: xf.w, h: xf.h, rot: xf.rot, flipH: xf.flipH, flipV: xf.flipV, locked: pc.locked })
 }
 
 const smartCount = new WeakMap<object, number>()
@@ -565,6 +567,32 @@ async function backgroundOf(bgEl: X | null, pc: PartCtx): Promise<{ color?: stri
   return url ? { image: url } : null
 }
 
+/** Transition of a slide, for the kinds this editor knows (others become a fade) */
+export function readTransition(root: ParentNode & { getElementsByTagName(n: string): ArrayLike<Element> }): Transition | null {
+  const all = Array.from(root.getElementsByTagName('*')).filter((e) => e.localName === 'transition')
+  const tr = all.find((e) => e.children.length) ?? all[0]
+  if (!tr) return null
+  const num = (n: string) => { const a = Array.from(tr.attributes).find((x) => x.localName === n)?.value; return a == null || !Number.isFinite(Number(a)) ? null : Number(a) }
+  const kind = tr.children[0]
+  const dir = kind?.getAttribute('dir') ?? ''
+  const byDir = (m: Record<string, TransitionType>, d: string) => m[dir || d] ?? Object.values(m)[0]!
+  let type: TransitionType = 'none'
+  switch (kind?.localName) {
+    case undefined: case 'sndAc': case 'extLst': break
+    case 'push': type = byDir({ l: 'push-left', r: 'push-right', u: 'push-up', d: 'push-down' }, 'l'); break
+    case 'cover': type = byDir({ l: 'cover-left', u: 'cover-up' }, 'l'); break
+    case 'wipe': type = byDir({ r: 'wipe-left', d: 'wipe-down' }, 'l'); break
+    case 'zoom': type = byDir({ in: 'zoom-in', out: 'zoom-out' }, 'out'); break
+    case 'circle': type = 'circle'; break
+    default: type = 'fade'
+  }
+  const adv = num('advTm')
+  if (type === 'none' && adv == null) return null
+  const spd = tr.getAttribute('spd')
+  const ms = num('dur')
+  return { type, duration: ms ? Math.min(5, Math.max(0.1, ms / 1000)) : spd === 'slow' ? 1.2 : spd === 'med' ? 0.8 : 0.5, after: adv == null ? null : adv / 1000 }
+}
+
 export interface ImportResult { deck: Deck; warnings: string[] }
 
 export async function importPptx(file: File | ArrayBuffer): Promise<ImportResult> {
@@ -639,7 +667,8 @@ export async function importPptx(file: File | ArrayBuffer): Promise<ImportResult
       const txt = body ? [...body.getElementsByTagName('*')].filter((n) => n.localName === 'p').map((p) => [...p.getElementsByTagName('*')].filter((t) => t.localName === 't').map((t) => t.textContent).join('')).join('\n').trim() : ''
       if (txt) notes = txt
     }
-    slides.push({ id: uid(), bg: bg.color ?? '#ffffff', bgImage: bg.image, elements: els, ...(notes ? { notes } : {}) })
+    const transition = readTransition(sx as unknown as Parameters<typeof readTransition>[0])
+    slides.push({ id: uid(), ...(transition ? { transition } : {}), bg: bg.color ?? '#ffffff', bgImage: bg.image, elements: els, ...(notes ? { notes } : {}) })
   }
 
   if (sawUnsupported || importFailures) warnings.push('unsupported')

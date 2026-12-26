@@ -5,7 +5,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
-const EXT = /\.(pdf|docx|html?|md|markdown|txt|xlsx|xlsm|xls|csv|tsv|ods|pptx|edavio)$/i
+const EXT = /\.(pdf|docx|html?|md|markdown|txt|rtf|xlsx|xlsm|xls|csv|tsv|ods|pptx|edavio)$/i
 const MAX = 200 * 1024 * 1024
 const PROG_ID = 'Edavio.Project'
 let pending = []
@@ -20,7 +20,7 @@ function read(file) {
     if (fs.statSync(file).size > MAX) return null
     const resolved = path.resolve(file)
     if (resolved.toLowerCase().endsWith('.edavio')) allowed.add(resolved)
-    return { name: path.basename(file), path: resolved, data: new Uint8Array(fs.readFileSync(file)) }
+    return { name: path.basename(file), path: resolved, modified: fs.statSync(file).mtimeMs, data: new Uint8Array(fs.readFileSync(file)) }
   } catch { return null }
 }
 

@@ -78,7 +78,8 @@
     "allTools": "All tools",
     "filterAll": "All",
     "filterTools": "Filter tools",
-    "noResult": "No results."
+    "noResult": "No results.",
+    "recentGone": "“{{name}}” is no longer kept by Edavio (file too large or data cleared). Open it again from your folder."
   },
   "tools": {
     "pdfEditor": {
@@ -155,7 +156,8 @@
         "selectHint": "Click an item to edit it · double-click a text to edit it · click the border of a PDF frame to delete it",
         "noOptions": "No options for this tool",
         "makeEditable": "Make editable (move, resize, change color)",
-        "makeEditableShort": "Edit"
+        "makeEditableShort": "Edit",
+        "systemFonts": "Fonts on this PC"
       },
       "signature": {
         "title": "Add signature",
@@ -260,6 +262,24 @@
         "cancel": "Cancel",
         "open": "Open",
         "note": "The file stays on this device; the password is never sent anywhere."
+      },
+      "prevPage": "Previous page",
+      "nextPage": "Next page",
+      "prev": "Previous",
+      "next": "Next",
+      "duplicateError": "This page could not be duplicated.",
+      "imageError": "This image could not be read.",
+      "exportCovered": "PDF exported. Warning, page(s) {{pages}}: an image or some unusual text is still in the file under a masked area. To really erase it, use “Export flattened”.",
+      "stamps": {
+        "approved": "APPROVED",
+        "rejected": "REJECTED",
+        "draft": "DRAFT",
+        "confidential": "CONFIDENTIAL",
+        "final": "FINAL",
+        "copy": "COPY",
+        "urgent": "URGENT",
+        "paid": "PAID",
+        "done": "✔ DONE"
       }
     },
     "documentEditor": {
@@ -305,7 +325,12 @@
       "colShort": "Col",
       "resetTableWidth": "Reset table width (100%)",
       "deleteTable": "Delete table",
-      "resizeTableHint": "Drag to resize table width"
+      "resizeTableHint": "Drag to resize table width",
+      "linkAddress": "Link address",
+      "cancel": "Cancel",
+      "tableHead": "Column {{n}}",
+      "webPage": "Web page",
+      "plainText": "Plain text"
     },
     "spreadsheetEditor": {
       "name": "Spreadsheet Editor",
@@ -851,11 +876,11 @@
     "tabs": "Open tabs",
     "untitled": "Untitled",
     "closeTab": "Close tab",
-    "closeTitle": "Are you sure you want to leave?",
-    "closeBody": "“{{name}}” is open. Changes that were not exported will be lost. You can first save the project (.edavio) to resume exactly where you left off.",
-    "no": "No, stay",
-    "yes": "Yes, leave",
-    "saveAndClose": "Save project and leave",
+    "closeTitle": "Close this document?",
+    "closeBody": "“{{name}}” has unsaved changes. Save the project (.edavio) to pick up exactly where you left off, or they will be lost.",
+    "no": "Cancel",
+    "yes": "Close without saving",
+    "saveAndClose": "Save and close",
     "saveProject": "Export project",
     "saveProjectHint": "Ctrl+S saves to the same place. If the project has no location yet, opens Save As.",
     "openProject": "Open an .edavio project",
@@ -865,15 +890,17 @@
     "recoverBody_other": "{{count}} documents were not closed properly. Do you want to recover them?",
     "recoverRestore": "Restore",
     "recoverDiscard": "Discard",
-    "closeManyConfirm_one": "One of these tabs contains unexported work. Close anyway?",
-    "closeManyConfirm_other": "{{count}} of these tabs contain unexported work. Close anyway?",
+    "closeManyConfirm_one": "One of these tabs contains unsaved changes. Close anyway?",
+    "closeManyConfirm_other": "{{count}} of these tabs contain unsaved changes. Close anyway?",
     "closeOthers": "Close other tabs",
     "closeRight": "Close tabs to the right",
     "closeAll": "Close all tabs",
     "newTab": "Create…",
     "moveLeft": "Move left",
     "moveRight": "Move right",
-    "unsaved": "Contains work"
+    "unsaved": "Unsaved changes",
+    "saveError": "Could not save. The file may be open in another program, or the folder may be read-only.",
+    "unsupported": "“{{name}}” is not a format Edavio can edit."
   },
   "xl": {
     "addSheet": "Add sheet",
@@ -1100,7 +1127,18 @@
     "sheetSize": "Sheet size",
     "rowsCount": "Number of rows",
     "colsCount": "Number of columns",
-    "sizeHint": "The minimum is the last used cell."
+    "sizeHint": "The minimum is the last used cell.",
+    "fmt_general": "General",
+    "fmt_number": "Number",
+    "fmt_integer": "Whole number",
+    "fmt_currency": "Currency (€)",
+    "fmt_usd": "Currency ($)",
+    "fmt_percent": "Percentage",
+    "fmt_date": "Short date",
+    "fmt_datelong": "Long date",
+    "fmt_time": "Time",
+    "fmt_sci": "Scientific",
+    "fmt_text": "Text"
   },
   "compressor": {
     "drop": "Drop your files here or click to browse",
@@ -1131,7 +1169,9 @@
     "estimate": "Estimate",
     "estimateOf": "original",
     "targetHint": "Tries stronger settings until the file fits under the target.",
-    "targetMissed": "target not reached"
+    "targetMissed": "target not reached",
+    "encrypted": "This PDF is password-protected. Remove the password first (PDF tools › Unlock).",
+    "bigger": "larger than the original"
   },
   "archive": {
     "create": "Create an archive",
@@ -1205,7 +1245,20 @@
       "hasGps": "This photo records a location: {{lat}}, {{lon}}.",
       "strip": "Remove all metadata and download",
       "stripped": "A copy without any metadata has been downloaded.",
-      "error": "Couldn't read this file."
+      "error": "Couldn't read this file.",
+      "stripUnsupported": "Metadata can be removed from JPG, PNG and WebP files only.",
+      "tag_make": "Make",
+      "tag_model": "Model",
+      "tag_lens": "Lens",
+      "tag_aperture": "Aperture",
+      "tag_shutter": "Shutter speed",
+      "tag_iso": "ISO",
+      "tag_focal": "Focal length",
+      "tag_taken": "Taken",
+      "tag_software": "Software",
+      "tag_width": "Width",
+      "tag_height": "Height",
+      "tag_orientation": "Orientation"
     },
     "qr": {
       "generate": "Generate",
@@ -1238,7 +1291,8 @@
       "modeCrop": "Crop to fill",
       "modeFit": "Fit within (keep ratio)",
       "quality": "Quality"
-    }
+    },
+    "noSuchPage": "No page matches this range."
   },
   "read": {
     "drop": "Drop a file here or click to browse",
@@ -1309,7 +1363,9 @@
     "failed": "Download failed:",
     "update": "update",
     "rights": "Use only for content you have the right to download.",
-    "preparing": "Preparing…"
+    "preparing": "Preparing…",
+    "finalizing": "Finishing (merging audio and video)…",
+    "installBusy": "A download is running. Wait for it to finish or cancel it before updating yt-dlp."
   },
   "theme": {
     "label": "Theme",
@@ -1362,7 +1418,7 @@
       "allowPrint": "Allow printing",
       "allowCopy": "Allow copying text",
       "allowEdit": "Allow editing and annotations",
-      "note": "128-bit AES encryption. Keep the password safe: it cannot be recovered.",
+      "note": "256-bit AES encryption. Keep the password safe: it cannot be recovered.",
       "run": "Protect and download",
       "done": "Protected PDF downloaded.",
       "error": "This PDF could not be protected.",
@@ -1431,7 +1487,8 @@
       "error": "Processing failed.",
       "rows": "Rows",
       "cols": "Per row",
-      "repeatTotal": "= {{n}}× on the page"
+      "repeatTotal": "= {{n}}× on the page",
+      "badPages": "“{{name}}” has {{n}} page(s): enter pages that exist, for example 1-3, 5."
     },
     "compare": {
       "drop": "Drop a PDF",
@@ -1465,7 +1522,9 @@
       "page": "page {{n}}",
       "run": "Redact {{n}} and download",
       "done": "{{n}} passage(s) permanently redacted. Downloaded.",
-      "error": "Something went wrong with this PDF."
+      "error": "Something went wrong with this PDF.",
+      "notRemoved": "This text could not be removed for certain (unusual font or structure), so no file was saved. Use the PDF editor's Redact tool, then “Export flattened”.",
+      "elsewhere": "Warning: the word still appears outside the pages (file title, bookmarks, comments or form fields)."
     },
     "form": {
       "drop": "Drop a PDF form here or click",
@@ -1475,7 +1534,8 @@
       "flatten": "Flatten the form once filled (it can no longer be edited)",
       "run": "Fill and download",
       "done": "Form filled and downloaded.",
-      "error": "Something went wrong with this PDF."
+      "error": "Something went wrong with this PDF.",
+      "partial": "File downloaded, but these fields could not be filled: {{names}}."
     }
   },
   "palette": {
@@ -1546,12 +1606,24 @@
       "noMatch": "No occurrence found — nothing to download.",
       "done": "{{n}} file(s) updated and downloaded.",
       "error": "Something went wrong.",
-      "run": "Replace and download"
+      "run": "Replace and download",
+      "badRegex": "This regular expression is not valid."
     }
   },
   "update": {
     "available": "Edavio {{version}} is ready to install.",
     "restart": "Restart now",
     "dismiss": "Dismiss"
+  },
+  "a11y": {
+    "openFile": "Open a file",
+    "selectFiles": "Select files",
+    "selectFolder": "Select a folder",
+    "close": "Close",
+    "remove": "Remove",
+    "delete": "Delete",
+    "filter": "Filter",
+    "choices": "List of choices",
+    "loading": "Loading…"
   }
 }

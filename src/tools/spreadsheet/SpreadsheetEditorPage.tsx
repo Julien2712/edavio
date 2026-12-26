@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, AlignVerticalJustifyCenter, AlignVerticalJustifyEnd, AlignVerticalJustifyStart, ArrowDownAZ, ArrowUpAZ,
@@ -9,7 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { Grid, type CfResult, type Editing, type GridHandle } from './Grid'
-import { Calc, FUNCTION_NAMES, FErr, canonicalizeFormula, shiftFormula, type V } from './formula'
+import { Calc, FUNCTION_NAMES, FErr, canonicalizeFormula, renameSheetRefs, sheetRef, shiftFormula, type V } from './formula'
 import { NUMBER_FORMATS, formatValue, parseTyped } from './format'
 import {
   COL_HEADER_H, DEFAULT_COL_W, DEFAULT_FONT, DEFAULT_ROW_H, DEFAULT_SIZE, MIN_COL_W, MIN_ROW_H, ROW_HEADER_W, cellRef, colName, inRange, key, newSheet, normRange, parseRef, rangeLabel, uid,
@@ -24,9 +25,22 @@ import { exportCsv, exportXlsx, importSpreadsheet } from './xlsxIO'
 import { ColorMenu, FontPicker, Menu, MenuItem, MenuTitle, Sep, SizeField, Tb } from '@/tools/presentation/ui'
 import { useLocation, useNavigate } from '@/workspace/tabRouter'
 import { useTabBridge } from '@/workspace/useTabBridge'
+import { useTabListening } from '@/workspace/tabActive'
 import { isProjectFile, downloadFile, type ProjectFile } from '@/workspace/project'
 
 interface Doc { wb: Workbook; past: Workbook[]; future: Workbook[] }
+
+/** A sheet growing as one scrolls is not an edit: both workbooks count as the same content. */
+const sameAs = new WeakMap<Workbook, Workbook>()
+const contentId = (w: Workbook): Workbook => sameAs.get(w) ?? w
+
+/** "Name", "Name (2)", "Name (3)"… within Excel's 31 characters. */
+function freeSheetName(w: Workbook, base: string): string {
+  const taken = (n: string) => w.sheets.some((s) => s.name.toLowerCase() === n.toLowerCase())
+  if (!taken(base.slice(0, 31))) return base.slice(0, 31)
+  const stem = base.replace(/ \(\d+\)$/, '')
+  for (let n = 2; ; n++) { const name = `${stem.slice(0, 31 - ` (${n})`.length)} (${n})`; if (!taken(name)) return name }
+}
 
 const newWorkbook = (title: string, sheetName: string): Workbook => ({ title, sheets: [newSheet(sheetName, 30, 20)] })
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
@@ -61,6 +75,8 @@ export default function SpreadsheetEditorPage() {
   const [nameBox, setNameBox] = useState<string | null>(null)
 
   const grid = useRef<GridHandle>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const listening = useTabListening()
   const fileInput = useRef<HTMLInputElement>(null)
   const lastGesture = useRef<{ key: string; at: number } | null>(null)
   const resizeBase = useRef<Workbook | null>(null)
@@ -101,9 +117,9 @@ export default function SpreadsheetEditorPage() {
   }
 
   // ── loading / project ──────────────────────────────────────────────────────
-  const { saveProject, openProjectFile } = useTabBridge({
+  const { saveProject, openProjectFile, openElsewhere, markExported } = useTabBridge({
     hasContent: doc !== null,
-    version: doc?.past.length ?? 0,
+    version: [wb && contentId(wb)],
     title: wb?.title,
     getProject: (): ProjectFile => ({ app: 'edavio', version: 1, kind: 'spreadsheet', title: docRef.current!.wb.title, savedAt: new Date().toISOString(), data: { wb: docRef.current!.wb, si } }),
   })
@@ -116,6 +132,7 @@ export default function SpreadsheetEditorPage() {
     setClip(null)
   }
   const openFile = async (file: File) => {
+    if (openElsewhere(file)) return
     if (isProjectFile(file)) {
       try { await openProjectFile(file) } catch { setError(x('loadError')) }
       return
@@ -220,7 +237,7 @@ export default function SpreadsheetEditorPage() {
 
   // ── selection helpers ──────────────────────────────────────────────────────
   const prim = selRange(sel)
-  const active = sel.anchor
+  const active = sel.cursor ?? sel.anchor
   const activeCell = sheet?.cells[key(active.r, active.c)]
   const activeStyle: CellStyle = activeCell?.s ?? {}
   const ranges = allRanges(sel)
@@ -229,7 +246,7 @@ export default function SpreadsheetEditorPage() {
   const moveTo = (r: number, c: number, extend = false) => {
     if (!sheet) return
     const rr = clamp(r, 0, sheet.rows - 1), cc = clamp(c, 0, sheet.cols - 1)
-    setSel(extend ? { ...sel, focus: { r: rr, c: cc } } : single(rr, cc))
+    setSel(extend ? { ...sel, cursor: undefined, focus: { r: rr, c: cc } } : single(rr, cc))
     reveal(rr, cc)
   }
 
@@ -241,7 +258,9 @@ export default function SpreadsheetEditorPage() {
     if (!cur) return
     if (axis === 'rows' && cur.rows >= 5000) return
     if (axis === 'cols' && cur.cols >= 200) return
-    setDoc({ ...d, wb: updateSheet(d.wb, si, (s) => ({ ...s, rows: axis === 'rows' ? s.rows + 100 : s.rows, cols: axis === 'cols' ? s.cols + 10 : s.cols })) })
+    const grown = updateSheet(d.wb, si, (s) => ({ ...s, rows: axis === 'rows' ? s.rows + 100 : s.rows, cols: axis === 'cols' ? s.cols + 10 : s.cols }))
+    sameAs.set(grown, contentId(d.wb))
+    setDoc({ ...d, wb: grown })
   }
 
   // ── editing ────────────────────────────────────────────────────────────────
@@ -252,7 +271,7 @@ export default function SpreadsheetEditorPage() {
     if (!sheet) return
     const m = sheet.merges.find((g) => inRange(g, r, c))
     const rr = m ? m.r1 : r, cc = m ? m.c1 : c
-    setSel((s) => (s.anchor.r === rr && s.anchor.c === cc ? s : single(rr, cc)))
+    setSel((s) => { const at = s.cursor ?? s.anchor; return at.r === rr && at.c === cc ? s : single(rr, cc) })
     setEditing({ r: rr, c: cc, text: text ?? displayRaw(rr, cc), mode: text !== undefined ? 'enter' : 'edit' })
   }
 
@@ -272,6 +291,15 @@ export default function SpreadsheetEditorPage() {
     edit((s) => setRaw(s, r, c, raw, out.fmt ? { fmt: out.fmt } : undefined))
   }
 
+  /** next cell inside the selection, in reading order for Tab and column by column for Enter */
+  const walk = (from: { r: number; c: number }, move: 'down' | 'up' | 'right' | 'left') => {
+    const h = prim.r2 - prim.r1 + 1, w = prim.c2 - prim.c1 + 1
+    const byCol = move === 'down' || move === 'up'
+    const i = byCol ? (from.c - prim.c1) * h + from.r - prim.r1 : (from.r - prim.r1) * w + from.c - prim.c1
+    const n = (i + (move === 'down' || move === 'right' ? 1 : -1) + h * w) % (h * w)
+    return byCol ? { r: prim.r1 + (n % h), c: prim.c1 + Math.floor(n / h) } : { r: prim.r1 + Math.floor(n / w), c: prim.c1 + (n % w) }
+  }
+
   const commitEdit = (move: 'down' | 'up' | 'right' | 'left' | 'none') => {
     const e = editing
     if (!e || !sheet) return
@@ -284,10 +312,9 @@ export default function SpreadsheetEditorPage() {
     let r = e.r, c = e.c
     if (multi) {
       // cycle inside the selection
-      if (move === 'down' || move === 'up') { r += move === 'down' ? 1 : -1; if (r > g.r2 || r < g.r1) { r = move === 'down' ? g.r1 : g.r2; c = c + (move === 'down' ? 1 : -1); if (c > g.c2) c = g.c1; if (c < g.c1) c = g.c2 } }
-      else { c += move === 'right' ? 1 : -1; if (c > g.c2 || c < g.c1) { c = move === 'right' ? g.c1 : g.c2; r = r + (move === 'right' ? 1 : -1); if (r > g.r2) r = g.r1; if (r < g.r1) r = g.r2 } }
-      setSel({ ...sel, anchor: { r, c }, focus: sel.focus })
-      reveal(r, c)
+      const at = walk(e, move)
+      setSel({ ...sel, cursor: at })
+      reveal(at.r, at.c)
       return
     }
     if (move === 'right' || move === 'left') tabOrigin.current ??= e.c
@@ -311,7 +338,7 @@ export default function SpreadsheetEditorPage() {
       commitEdit(ev.key === 'ArrowDown' ? 'down' : ev.key === 'ArrowUp' ? 'up' : ev.key === 'ArrowLeft' ? 'left' : 'right')
     } else if (ev.key === 'F2') { ev.preventDefault(); setEditing({ ...e, mode: e.mode === 'enter' ? 'edit' : 'enter' }) }
   }
-  const scrollerFocus = () => requestAnimationFrame(() => (document.querySelector('[data-xl-root] [tabindex="0"]') as HTMLElement | null)?.focus())
+  const scrollerFocus = () => requestAnimationFrame(() => (rootRef.current?.querySelector('[tabindex="0"]') as HTMLElement | null | undefined)?.focus())
 
   /** clicking a cell while typing a formula inserts its reference */
   const onPoint = (r: number, c: number): boolean => {
@@ -356,18 +383,21 @@ export default function SpreadsheetEditorPage() {
     for (let r = g.r1; r <= g.r2; r++) { const row: string[] = []; for (let c = g.c1; c <= g.c2; c++) row.push(formatValue(valueOf(r, c), sheet?.cells[key(r, c)]?.s?.fmt).text.replace(/ /g, ' ')); rows.push(row) }
     return toTSV(rows)
   }
+  /** what the last copy put in the system clipboard: pasting the same text means pasting our own cells */
+  const clipText = useRef('')
   const doCopy = (cut: boolean, ev?: ClipboardEvent) => {
     if (!sheet) return
     const g = prim
     setClip(copyRange(sheet, g, cut))
     const text = tsvOf(g)
+    clipText.current = text
     if (ev?.clipboardData) { ev.clipboardData.setData('text/plain', text); ev.preventDefault() }
     else void navigator.clipboard?.writeText(text).catch(() => undefined)
   }
   const doPaste = (mode: PasteMode = 'all', text?: string) => {
     if (!sheet) return
     const at = { r: prim.r1, c: prim.c1 }
-    if (clip && (text === undefined || text === tsvOfClip(clip))) {
+    if (clip && (text === undefined || text.replace(/\r\n?/g, '\n') === clipText.current)) {
       commit((w) => pasteClip(w, si, at, clip, mode, (r, c) => calc?.value(si, r, c) ?? null))
       if (clip.cut) setClip(null)
       const rows = clip.cells.length, cols = clip.cells[0]?.length ?? 0
@@ -386,8 +416,6 @@ export default function SpreadsheetEditorPage() {
     })
     setSel({ anchor: at, focus: { r: at.r + rows.length - 1, c: at.c + Math.max(...rows.map((r) => r.length)) - 1 }, extra: [] })
   }
-  const tsvOfClip = (c: ClipData) => toTSV(c.cells.map((row) => row.map((cell) => (cell ? (cell.v[0] === '=' ? '' : cell.v) : ''))))
-  void tsvOfClip
 
   // ── structure ──────────────────────────────────────────────────────────────
   const insertRows = (after: boolean) => { const g = prim; const n = g.r2 - g.r1 + 1; commit((w) => restructure(w, si, 'row', after ? g.r2 + 1 : g.r1, n)) }
@@ -473,8 +501,11 @@ export default function SpreadsheetEditorPage() {
   }
   const fillDir = (dir: 'down' | 'right') => {
     const g = prim
-    if (dir === 'down' && g.r2 > g.r1) edit((s) => fillSeries(s, { ...g, r2: g.r1 }, g))
-    if (dir === 'right' && g.c2 > g.c1) edit((s) => fillSeries(s, { ...g, c2: g.c1 }, g))
+    // Ctrl+D / Ctrl+R copy; from a single row or column, the neighbour is copied
+    if (dir === 'down' && g.r2 > g.r1) edit((s) => fillSeries(s, { ...g, r2: g.r1 }, g, true))
+    else if (dir === 'down' && g.r1 > 0) edit((s) => fillSeries(s, { ...g, r1: g.r1 - 1, r2: g.r1 - 1 }, { ...g, r1: g.r1 - 1 }, true))
+    if (dir === 'right' && g.c2 > g.c1) edit((s) => fillSeries(s, { ...g, c2: g.c1 }, g, true))
+    else if (dir === 'right' && g.c1 > 0) edit((s) => fillSeries(s, { ...g, c1: g.c1 - 1, c2: g.c1 - 1 }, { ...g, c1: g.c1 - 1 }, true))
   }
 
   const regionOf = (): Range => {
@@ -510,7 +541,7 @@ export default function SpreadsheetEditorPage() {
     edit((s) => {
       const cells = { ...s.cells }
       for (let r = start; r <= g.r2; r++) for (let c = g.c1; c <= g.c2; c++) delete cells[key(r, c)]
-      keep.forEach((srcR, i) => { for (let c = g.c1; c <= g.c2; c++) { const cell = s.cells[key(srcR, c)]; if (cell) cells[key(start + i, c)] = cell } })
+      keep.forEach((srcR, i) => { for (let c = g.c1; c <= g.c2; c++) { const cell = s.cells[key(srcR, c)]; if (cell) cells[key(start + i, c)] = cell.v[0] === '=' ? { ...cell, v: shiftFormula(cell.v, start + i - srcR, 0) } : cell } })
       return { ...s, cells }
     })
     setNotice(x('dupRemoved', { n: g.r2 - start + 1 - keep.length }))
@@ -590,9 +621,7 @@ export default function SpreadsheetEditorPage() {
     setChartSel(def.id)
   }
   const patchChart = (id: string, p: Partial<ChartDef>) => {
-    const d = docRef.current
-    if (!d) return
-    setDoc({ ...d, wb: updateSheet(d.wb, si, (s) => ({ ...s, charts: (s.charts ?? []).map((c) => (c.id === id ? { ...c, ...p } : c)) })) })
+    edit((s) => ({ ...s, charts: (s.charts ?? []).map((c) => (c.id === id ? { ...c, ...p } : c)) }), `chart-${id}`)
   }
   const createPivot = (o: { row: number; col: number | null; val: number; agg: 'SUM' | 'COUNT' | 'AVERAGE' }) => {
     if (!sheet) return
@@ -601,7 +630,7 @@ export default function SpreadsheetEditorPage() {
     const colRange = (c: number) => `${sheetRef(sheet.name)}!$${colName(c)}$${hdr + 1}:$${colName(c)}$${g.r2 + 1}`
     const uniq = (c: number) => [...new Set(range(hdr, g.r2).map((r) => String(valueOf(r, c) ?? '')))].filter((v) => v !== '').sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
     const rows = uniq(o.row), cols = o.col === null ? [] : uniq(o.col)
-    const target = newSheet(x('pivotName'), Math.max(50, rows.length + 5), Math.max(10, cols.length + 4))
+    const target = newSheet(freeSheetName(wb!, x('pivotName')), Math.max(50, rows.length + 5), Math.max(10, cols.length + 4))
     const bold = { bold: true, bg: '#e8f3ec' }
     const put = (r: number, c: number, v: string, st?: CellStyle) => { target.cells[key(r, c)] = { v, s: st } }
     const aggFn = (rowCell: string, colCell?: string) => {
@@ -644,12 +673,11 @@ export default function SpreadsheetEditorPage() {
     setSel(single(0, 0))
   }
   const renameSheet = (i: number, name: string) => {
-    const n = name.trim().slice(0, 31).replace(/[\\/?*[\]:]/g, '')
+    const n = name.replace(/[\\/?*[\]:]/g, '').trim().replace(/^'+|'+$/g, '').slice(0, 31).trim()
     if (!n || !wb || wb.sheets.some((s, j) => j !== i && s.name.toLowerCase() === n.toLowerCase())) return
     commit((w) => {
       const old = w.sheets[i]!.name
-      const fixRef = (f: string) => f.replace(new RegExp(`(^|[^\\w.'])'?${old.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'?!`, 'g'), (_m, p: string) => `${p}${/^[A-Za-z_][\w.]*$/.test(n) ? n : `'${n}'`}!`)
-      return { ...w, sheets: w.sheets.map((s, j) => ({ ...s, name: j === i ? n : s.name, cells: Object.fromEntries(Object.entries(s.cells).map(([k, c]) => [k, c.v[0] === '=' ? { ...c, v: fixRef(c.v) } : c])) })) }
+      return { ...w, sheets: w.sheets.map((s, j) => ({ ...s, name: j === i ? n : s.name, cells: Object.fromEntries(Object.entries(s.cells).map(([k, c]) => [k, c.v[0] === '=' ? { ...c, v: renameSheetRefs(c.v, old, n) } : c])) })) }
     })
   }
   const deleteSheet = (i: number) => {
@@ -659,7 +687,7 @@ export default function SpreadsheetEditorPage() {
   }
   const duplicateSheet = (i: number) => {
     if (!wb) return
-    commit((w) => { const s = w.sheets[i]!; const copy = { ...s, id: uid(), name: `${s.name} (2)`.slice(0, 31) }; return { ...w, sheets: [...w.sheets.slice(0, i + 1), copy, ...w.sheets.slice(i + 1)] } })
+    commit((w) => { const s = w.sheets[i]!; const copy = { ...s, id: uid(), name: freeSheetName(w, s.name) }; return { ...w, sheets: [...w.sheets.slice(0, i + 1), copy, ...w.sheets.slice(i + 1)] } })
     setSi(i + 1)
   }
   const moveSheet = (i: number, d: number) => {
@@ -674,7 +702,7 @@ export default function SpreadsheetEditorPage() {
     setBusy(true)
     try {
       const name = (wb.title || x('untitled')).trim()
-      if (kind === 'xlsx') downloadFile(await exportXlsx(wb), `${name}.xlsx`)
+      if (kind === 'xlsx') { downloadFile(await exportXlsx(wb), `${name}.xlsx`); markExported() }
       else downloadFile(exportCsv(sheet, wb, si, (v, f) => formatValue(v, f).text.replace(/ /g, '')), `${name}.csv`)
       setNotice(x('exported'))
     } catch (e) { console.error(e); setError(x('exportError')) } finally { setBusy(false) }
@@ -685,8 +713,7 @@ export default function SpreadsheetEditorPage() {
   keyRef.current = (e: KeyboardEvent) => {
     if (!docRef.current || !sheet) return
     const tgt = e.target as HTMLElement
-    if (!document.querySelector('[data-xl-root]')?.contains(tgt) && tgt !== document.body) return
-    if (document.querySelector('[data-xl-root]')?.parentElement?.classList.contains('hidden')) return
+    if (!listening() || (!rootRef.current?.contains(tgt) && tgt !== document.body)) return
     if (editing) return
     if (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT') return
     const mod = e.ctrlKey || e.metaKey
@@ -724,8 +751,8 @@ export default function SpreadsheetEditorPage() {
       case 'ArrowUp': e.preventDefault(); jump(-1, 0); return
       case 'ArrowLeft': e.preventDefault(); jump(0, -1); return
       case 'ArrowRight': e.preventDefault(); jump(0, 1); return
-      case 'Tab': e.preventDefault(); moveTo(active.r, active.c + (e.shiftKey ? -1 : 1)); return
-      case 'Enter': e.preventDefault(); if (e.shiftKey) moveTo(active.r - 1, active.c); else if (prim.r1 !== prim.r2 || prim.c1 !== prim.c2) { setEditing(null); const rr = active.r + 1 > prim.r2 ? prim.r1 : active.r + 1; const cc = active.r + 1 > prim.r2 ? (active.c + 1 > prim.c2 ? prim.c1 : active.c + 1) : active.c; setSel({ ...sel, anchor: { r: rr, c: cc } }); reveal(rr, cc) } else startEditFromEnter(); return
+      case 'Tab': e.preventDefault(); if (prim.r1 !== prim.r2 || prim.c1 !== prim.c2) { const at = walk(active, e.shiftKey ? 'left' : 'right'); setSel({ ...sel, cursor: at }); reveal(at.r, at.c); return } moveTo(active.r, active.c + (e.shiftKey ? -1 : 1)); return
+      case 'Enter': e.preventDefault(); if (prim.r1 !== prim.r2 || prim.c1 !== prim.c2) { const at = walk(active, e.shiftKey ? 'up' : 'down'); setSel({ ...sel, cursor: at }); reveal(at.r, at.c) } else if (e.shiftKey) moveTo(active.r - 1, active.c); else startEditFromEnter(); return
       case 'Home': e.preventDefault(); moveTo(mod ? 0 : active.r, 0, e.shiftKey); return
       case 'End': if (mod) { e.preventDefault(); const u = usedRange(sheet); if (u) moveTo(u.r2, u.c2) } return
       case 'PageDown': e.preventDefault(); moveTo(active.r + 20, active.c, e.shiftKey); return
@@ -740,7 +767,7 @@ export default function SpreadsheetEditorPage() {
 
   useEffect(() => {
     const kd = (e: KeyboardEvent) => keyRef.current(e)
-    const inRoot = () => !!document.querySelector('[data-xl-root]') && !document.querySelector('[data-xl-root]')!.parentElement!.classList.contains('hidden')
+    const inRoot = () => !!docRef.current && listening()
     const isField = (e: Event) => { const t = e.target as HTMLElement; return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' }
     const cp = (e: ClipboardEvent) => { if (!inRoot() || isField(e) || editingRef.current) return; copyRef.current(false, e) }
     const ct = (e: ClipboardEvent) => { if (!inRoot() || isField(e) || editingRef.current) return; copyRef.current(true, e) }
@@ -749,6 +776,7 @@ export default function SpreadsheetEditorPage() {
     window.addEventListener('copy', cp)
     window.addEventListener('cut', ct)
     window.addEventListener('paste', ps)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('copy', cp); window.removeEventListener('cut', ct); window.removeEventListener('paste', ps) }
   }, [])
   const editingRef = useRef(editing)
@@ -774,7 +802,7 @@ export default function SpreadsheetEditorPage() {
         </div>
         <Button variant="secondary" size="sm" onClick={blank} className="gap-2"><FilePlus2 className="size-4" />{x('newBlank')}</Button>
         {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
-        <input ref={fileInput} type="file" aria-label="Open file" accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
+        <input ref={fileInput} type="file" aria-label={i18nCore.t('a11y.openFile')} accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
       </div>
     )
   }
@@ -799,7 +827,7 @@ export default function SpreadsheetEditorPage() {
   const bordersMenu = <BordersMenu x={x} onPick={borders} />
 
   return (
-    <div data-xl-root className="flex h-full min-h-0 flex-1 flex-col bg-[var(--color-surface)]">
+    <div ref={rootRef} data-xl-root className="flex h-full min-h-0 flex-1 flex-col bg-[var(--color-surface)]">
       {/* title bar */}
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--color-border)] px-3">
         <FileSpreadsheet size={18} className="shrink-0 text-emerald-600" />
@@ -815,7 +843,7 @@ export default function SpreadsheetEditorPage() {
         <Menu label={x('export')} width={200} trigger={<span className="flex items-center gap-1.5 rounded-md bg-[var(--color-accent)] px-2.5 py-1.5 text-sm font-medium text-white"><Download className="size-4" />{busy ? x('exporting') : x('export')}</span>}>
           {(close) => <div><MenuItem onClick={() => { close(); void doExport('xlsx') }}>Excel (.xlsx)</MenuItem><MenuItem onClick={() => { close(); void doExport('csv') }}>CSV (.csv)</MenuItem></div>}
         </Menu>
-        <input ref={fileInput} type="file" aria-label="Open file" accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
+        <input ref={fileInput} type="file" aria-label={i18nCore.t('a11y.openFile')} accept=".xlsx,.xlsm,.xls,.csv,.ods,.edavio" className="sr-only" tabIndex={-1} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void openFile(f) }} />
       </div>
 
       {/* ribbon */}
@@ -868,7 +896,7 @@ export default function SpreadsheetEditorPage() {
                   {(close) => <div><MenuItem onClick={() => { close(); merge('center') }}>{x('mergeCenter')}</MenuItem><MenuItem onClick={() => { close(); merge('merge') }}>{x('mergeCells')}</MenuItem><MenuItem onClick={() => { close(); merge('unmerge') }}>{x('unmerge')}</MenuItem></div>}
                 </Menu>
                 <Sep />
-                <Menu label={x('numberFormat')} width={250} trigger={<span className="flex w-24 items-center truncate text-xs">{NUMBER_FORMATS.find((f) => f.code === (activeStyle.fmt ?? 'General'))?.label ?? x('custom')}</span>}>
+                <Menu label={x('numberFormat')} width={250} trigger={<span className="flex w-24 items-center truncate text-xs">{NUMBER_FORMATS.find((f) => f.code === (activeStyle.fmt ?? 'General'))?.id ? x(`fmt_${NUMBER_FORMATS.find((f) => f.code === (activeStyle.fmt ?? 'General'))!.id}`) : x('custom')}</span>}>
                   {(close) => <NumberFormatList x={x} current={activeStyle.fmt ?? 'General'} onPick={(c) => { setFmt(c); close() }} />}
                 </Menu>
                 <Tb icon={CircleDollarSign} label={x('fmtCurrency')} onClick={() => setFmt('#,##0.00 "€"')} />
@@ -970,7 +998,12 @@ export default function SpreadsheetEditorPage() {
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               const [a, b = a] = (nameBox ?? '').split(':'); const p = parseRef(a!), q = parseRef(b!)
-              if (p && q) { setSel({ anchor: p, focus: q, extra: [] }); reveal(p.r, p.c) }
+              if (p && q && p.r >= 0 && q.r >= 0) {
+                // stay inside the sheet: a selection of millions of cells would freeze the app
+                const fit = (z: { r: number; c: number }) => ({ r: clamp(z.r, 0, sheet.rows - 1), c: clamp(z.c, 0, sheet.cols - 1) })
+                const at = fit(p)
+                setSel({ anchor: at, focus: fit(q), extra: [] }); reveal(at.r, at.c)
+              }
               setNameBox(null); scrollerFocus()
             } else if (e.key === 'Escape') { setNameBox(null); scrollerFocus() }
           }}
@@ -1054,7 +1087,7 @@ export default function SpreadsheetEditorPage() {
 
       {find?.open && (
         <div className="absolute right-6 top-40 z-40 w-72 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-xl">
-          <div className="mb-2 flex items-center justify-between text-sm font-medium">{x('findReplace')}<button type="button" aria-label="Close" onClick={() => setFind(null)}><X size={14} /></button></div>
+          <div className="mb-2 flex items-center justify-between text-sm font-medium">{x('findReplace')}<button type="button" aria-label={i18nCore.t('a11y.close')} onClick={() => setFind(null)}><X size={14} /></button></div>
           <input autoFocus value={find.q} onChange={(e) => setFind({ ...find, q: e.target.value, msg: '' })} onKeyDown={(e) => e.key === 'Enter' && runFind(e.shiftKey ? -1 : 1)} placeholder={x('findWhat')} className="mb-2 h-8 w-full rounded border border-[var(--color-border)] bg-transparent px-2 text-sm outline-none focus:border-emerald-600" />
           <input value={find.rep} onChange={(e) => setFind({ ...find, rep: e.target.value })} placeholder={x('replaceWith')} className="mb-2 h-8 w-full rounded border border-[var(--color-border)] bg-transparent px-2 text-sm outline-none focus:border-emerald-600" />
           <div className="flex flex-wrap gap-1.5">
@@ -1141,13 +1174,15 @@ function BordersMenu({ x, onPick }: { x: (k: string) => string; onPick: (p: Bord
   )
 }
 
+const SAMPLES: Record<string, number> = { percent: 0.1235, date: 46022, datelong: 46022, time: 0.5729166667 }
+
 function NumberFormatList({ x, current, onPick }: { x: (k: string) => string; current: string; onPick: (c: string) => void }) {
   const [custom, setCustom] = useState('')
   return (
     <div>
       {NUMBER_FORMATS.map((f) => (
         <button key={f.id} type="button" onClick={() => onPick(f.code)} className={cn('flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs hover:bg-[var(--color-surface-raised)]', f.code === current && 'text-emerald-700')}>
-          <span>{f.label}</span><span className="text-[var(--color-text-muted)]">{f.sample}</span>
+          <span>{x(`fmt_${f.id}`)}</span><span className="text-[var(--color-text-muted)]">{f.id === 'text' ? 'abc' : formatValue(SAMPLES[f.id] ?? 1234.5, f.code).text}</span>
         </button>
       ))}
       <MenuTitle>{x('customFormat')}</MenuTitle>
@@ -1294,7 +1329,6 @@ function SizeDialog({ x, rows, cols, used, onClose, onOk }: { x: (k: string) => 
   )
 }
 
-const sheetRef = (n: string) => (/^[A-Za-z_][\w.]*$/.test(n) ? n : `'${n.replace(/'/g, "''")}'`)
 
 function ValidationDialog({ x, current, onClose, onOk }: { x: (k: string) => string; current?: { type: 'list' | 'whole' | 'decimal'; items?: string[]; min?: number; max?: number }; onClose: () => void; onOk: (v: { type: 'list' | 'whole' | 'decimal'; items?: string[]; min?: number; max?: number } | null) => void }) {
   const [type, setType] = useState<'list' | 'whole' | 'decimal'>(current?.type ?? 'list')

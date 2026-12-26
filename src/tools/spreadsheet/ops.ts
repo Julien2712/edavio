@@ -3,7 +3,8 @@ import { formatValue, parseTyped } from './format'
 import { key, normRange, inRange, mergeAt, type Border, type Cell, type CellStyle, type CondRule, type Range, type Sheet, type Workbook } from './model'
 
 export interface Pos { r: number; c: number }
-export interface Sel { anchor: Pos; focus: Pos; extra: Range[] }
+/** `cursor`: active cell while Enter/Tab walk through the selection (the anchor otherwise). */
+export interface Sel { anchor: Pos; focus: Pos; extra: Range[]; cursor?: Pos }
 
 export const selRange = (s: Sel): Range => normRange({ r1: s.anchor.r, c1: s.anchor.c, r2: s.focus.r, c2: s.focus.c })
 export const allRanges = (s: Sel): Range[] => [selRange(s), ...s.extra]
@@ -31,6 +32,7 @@ const isEmptyCell = (c: Cell) => c.v === '' && (!c.s || Object.keys(c.s).length 
 export function setRaw(sh: Sheet, r: number, c: number, raw: string, extraStyle?: CellStyle): Sheet {
   const k = key(r, c)
   const old = sh.cells[k]
+  if (!extraStyle && (old?.v ?? '') === raw) return sh
   const cells = { ...sh.cells }
   const s = extraStyle ? { ...old?.s, ...extraStyle } : old?.s
   const next: Cell = { v: raw, ...(s && Object.keys(s).length ? { s } : {}) }
@@ -44,6 +46,7 @@ export function interpretInput(text: string, existingFmt?: string): { raw: strin
   if (text === '') return { raw: '' }
   if (text[0] === '=') return { raw: text }
   if (text[0] === "'") return { raw: text }
+  if (existingFmt === '@') return { raw: "'" + text }
   const t = parseTyped(text)
   if (t) return { raw: String(t.num), fmt: t.fmt && (!existingFmt || existingFmt === 'General') ? t.fmt : undefined }
   if (/^(true|vrai)$/i.test(text.trim())) return { raw: 'TRUE' }
@@ -157,7 +160,8 @@ export function pasteClip(wb: Workbook, si: number, at: Pos, clip: ClipData, mod
       if (isEmptyCell(next)) delete cells[k]
       else cells[k] = next
     }
-    return { ...sh, cells }
+    const [h, w] = mode === 'transpose' ? [cols, rows] : [rows, cols]
+    return { ...sh, cells, rows: Math.max(sh.rows, at.r + h), cols: Math.max(sh.cols, at.c + w) }
   })
   // cut from another sheet
   if (clip.cut && !sameSheet && srcSheetIdx >= 0) out = updateSheet(out, srcSheetIdx, (sh) => clearCells(sh, [clip.src], 'all'))
@@ -237,6 +241,15 @@ export function restructure(wb: Workbook, si: number, axis: 'row' | 'col', at: n
       colW: axis === 'col' ? shiftIndexMap(sh.colW, at, count) : sh.colW,
       merges: sh.merges.map(mapRange).filter((g): g is Range => !!g),
       rules: sh.rules.map((ru) => ({ ...ru, range: mapRange(ru.range) as Range })).filter((ru) => ru.range) as CondRule[],
+      ...(sh.filter ? { filter: ((): Sheet['filter'] => {
+        const range = mapRange(sh.filter!.range)
+        if (!range) return undefined
+        const allowed: Record<number, string[]> = {}
+        for (const [c, v] of Object.entries(sh.filter!.allowed)) { const to = axis === 'col' ? Object.keys(shiftIndexMap({ [c]: 0 }, at, count))[0] : c; if (to !== undefined) allowed[Number(to)] = v }
+        return { range, allowed }
+      })() } : {}),
+      ...(sh.validations ? { validations: sh.validations.flatMap((v) => { const range = mapRange(v.range); return range ? [{ ...v, range }] : [] }) } : {}),
+      ...(sh.charts ? { charts: sh.charts.flatMap((ch) => { const range = mapRange(ch.range); return range ? [{ ...ch, range }] : [] }) } : {}),
       hiddenRows: axis === 'row' ? hidden : sh.hiddenRows,
       hiddenCols: axis === 'col' ? hidden : sh.hiddenCols,
     }
@@ -263,7 +276,7 @@ function lastNumberSplit(s: string): { head: string; n: number; width: number; t
 }
 
 /** Auto-fill: extends the source range to the target range (same rows or same columns) */
-export function fillSeries(sh: Sheet, src: Range, dst: Range): Sheet {
+export function fillSeries(sh: Sheet, src: Range, dst: Range, copyOnly = false): Sheet {
   const vertical = dst.c1 === src.c1 && dst.c2 === src.c2
   const cells = { ...sh.cells }
   const forward = vertical ? dst.r2 > src.r2 : dst.c2 > src.c2
@@ -275,7 +288,7 @@ export function fillSeries(sh: Sheet, src: Range, dst: Range): Sheet {
     const srcCells = Array.from({ length: n }, (_, i) => cells[key(at(i).r, at(i).c)])
     const raws = srcCells.map((c) => c?.v ?? '')
     const nums = raws.map((v) => (/^[-+]?(\d+\.?\d*|\.\d+)$/.test(v) ? parseFloat(v) : null))
-    const allNum = n >= 1 && nums.every((x) => x !== null) && raws.every((v) => v[0] !== '=')
+    const allNum = !copyOnly && n >= 1 && nums.every((x) => x !== null) && raws.every((v) => v[0] !== '=')
     let step = 0
     if (allNum) step = n === 1 ? (raws[0] !== '' && srcCells[0]?.s?.fmt && /[dmy]/i.test(srcCells[0].s!.fmt!) ? 1 : 1) : nums[1]! - nums[0]!
     if (allNum && n === 1) step = 1
@@ -286,11 +299,11 @@ export function fillSeries(sh: Sheet, src: Range, dst: Range): Sheet {
       const base = srcCells[forward ? (k - 1) % n : (n - ((k - 1) % n) - 1) % n]
       void srcIdx
       let raw = base?.v ?? ''
-      if (allNum) raw = String(forward ? nums[n - 1]! + step * k : nums[0]! - step * k)
+      if (allNum) raw = String(Number((forward ? nums[n - 1]! + step * k : nums[0]! - step * k).toPrecision(12)))
       else if (raw[0] === '=') {
         const baseAt = forward ? at((k - 1) % n) : at((n - ((k - 1) % n) - 1) % n)
         raw = shiftFormula(raw, target.r - baseAt.r, target.c - baseAt.c)
-      } else if (n === 1 || raws.every((x) => lastNumberSplit(x))) {
+      } else if (!copyOnly && (n === 1 || raws.every((x) => lastNumberSplit(x)))) {
         const sp = lastNumberSplit(raw)
         if (sp && raws.length === 1) raw = sp.head + String(Math.max(0, sp.n + (forward ? k : -k))).padStart(sp.width, '0') + sp.tail
       }

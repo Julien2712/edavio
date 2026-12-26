@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import exifr from 'exifr'
+import i18n from '@/core/i18n'
 import { Loader2, MapPin, Shield } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
@@ -9,11 +10,17 @@ import { DropZone, FileList, Panel } from '../pdftools/ui'
 
 type Tags = Record<string, unknown>
 
-const ROUNDED = (n: unknown) => (typeof n === 'number' ? Math.round(n * 1e6) / 1e6 : n)
 const LABELS: Record<string, string> = {
-  Make: 'Make', Model: 'Model', LensModel: 'Lens', FNumber: 'Aperture (f/)', ExposureTime: 'Shutter',
-  ISO: 'ISO', FocalLength: 'Focal length (mm)', DateTimeOriginal: 'Taken', Software: 'Software',
-  ImageWidth: 'Width', ImageHeight: 'Height', Orientation: 'Orientation',
+  Make: 'make', Model: 'model', LensModel: 'lens', FNumber: 'aperture', ExposureTime: 'shutter',
+  ISO: 'iso', FocalLength: 'focal', DateTimeOriginal: 'taken', Software: 'software',
+  ImageWidth: 'width', ImageHeight: 'height', Orientation: 'orientation',
+}
+function show(key: string, v: unknown): string {
+  if (v instanceof Date) return v.toLocaleString(i18n.resolvedLanguage)
+  if (key === 'ExposureTime' && typeof v === 'number' && v > 0) return v < 1 ? `1/${Math.round(1 / v)} s` : `${v} s`
+  if (key === 'FNumber') return `f/${String(v)}`
+  if (key === 'FocalLength') return `${String(v)} mm`
+  return String(typeof v === 'number' ? Math.round(v * 1e6) / 1e6 : v)
 }
 
 export default function ExifToolPage() {
@@ -24,6 +31,15 @@ export default function ExifToolPage() {
   const [gps, setGps] = useState<{ latitude: number; longitude: number } | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => { URL.revokeObjectURL(url); setPreview('') }
+  }, [file])
+  const isPng = !!file && /\.png$/i.test(file.name), isWebp = !!file && /\.webp$/i.test(file.name)
 
   const open = async (f: File) => {
     setFile(f); setTags(null); setGps(null); setMsg(null); setBusy(true)
@@ -43,16 +59,15 @@ export default function ExifToolPage() {
       const bmp = await createImageBitmap(file)
       const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height
       const g = cv.getContext('2d')!
-      if (!/png/i.test(file.type)) { g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height) }
+      if (!isPng && !isWebp) { g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height) }
       g.drawImage(bmp, 0, 0)
-      const isPng = /png/i.test(file.type)
-      const blob = await new Promise<Blob>((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('encode'))), isPng ? 'image/png' : 'image/jpeg', 0.95))
-      saveBlob(blob, `${baseName(file.name)}-no-metadata.${isPng ? 'png' : 'jpg'}`)
+      const blob = await new Promise<Blob>((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('encode'))), isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg', 0.95))
+      saveBlob(blob, `${baseName(file.name)}-no-metadata.${isPng ? 'png' : isWebp ? 'webp' : 'jpg'}`)
       setMsg({ ok: true, text: c('stripped') })
-    } catch (e) { console.error(e); setMsg({ ok: false, text: c('error') }) } finally { setBusy(false) }
+    } catch (e) { console.error(e); setMsg({ ok: false, text: c(/\.(heic|heif|tiff?)$/i.test(file.name) ? 'stripUnsupported' : 'error') }) } finally { setBusy(false) }
   }
 
-  const entries = tags ? Object.entries(LABELS).flatMap(([k, label]) => tags[k] !== undefined ? [[label, String(ROUNDED(tags[k]))] as const] : []) : []
+  const entries = tags ? Object.entries(LABELS).flatMap(([k, label]) => tags[k] !== undefined ? [[c(`tag_${label}`), show(k, tags[k])] as const] : []) : []
 
   return (
     <PlannedTool toolId="exif-viewer" formats={['JPG', 'PNG', 'HEIC', 'TIFF', 'WebP']} features={[]} hideDrop live>
@@ -62,7 +77,7 @@ export default function ExifToolPage() {
 
         {file && (
           <div className="overflow-hidden rounded-xl border border-[var(--color-border)]">
-            <img src={URL.createObjectURL(file)} alt="" className="max-h-72 w-full object-contain bg-[var(--color-surface-sunken)]" />
+            <img src={preview || undefined} onError={(e) => { e.currentTarget.style.display = 'none' }} alt="" className="max-h-72 w-full object-contain bg-[var(--color-surface-sunken)]" />
           </div>
         )}
 

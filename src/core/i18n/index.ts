@@ -24,8 +24,9 @@ void i18n
     detection: { order: ['localStorage', 'navigator'], caches: ['localStorage'] },
   })
 
-i18n.on('languageChanged', (lng) => {
-  document.documentElement.lang = lng
-})
+// the unit tests run without a page
+const setLang = (lng: string) => { if (typeof document !== 'undefined') document.documentElement.lang = lng }
+setLang(i18n.resolvedLanguage ?? 'en')
+i18n.on('languageChanged', setLang)
 
 export default i18n

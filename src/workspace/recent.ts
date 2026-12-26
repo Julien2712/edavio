@@ -39,6 +39,7 @@ async function extractText(file: File): Promise<string> {
       const doc = await (await loadPdfJs()).getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
       let out = ''
       for (let p = 1; p <= Math.min(doc.numPages, 15) && out.length < TEXT_MAX; p++) out += ((await (await doc.getPage(p)).getTextContent()).items as { str?: string }[]).map((i) => i.str ?? '').join(' ') + ' '
+      void doc.loadingTask.destroy()
       return out.slice(0, TEXT_MAX)
     }
     if (n.endsWith('.docx')) {
@@ -82,7 +83,7 @@ export async function openRecent(item: RecentItem): Promise<File | null> {
   if (!item.stored) return null
   try {
     const b = (await tx('readonly', (s) => s.get(item.id))) as Blob | undefined
-    return b ? new File([b], item.name, { type: b.type }) : null
+    return b ? new File([b], item.name, { type: b.type, lastModified: (b as Partial<File>).lastModified }) : null
   } catch { return null }
 }
 

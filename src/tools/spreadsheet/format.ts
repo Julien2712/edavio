@@ -1,3 +1,4 @@
+import i18n from '@/core/i18n'
 import { FErr, type V } from './formula'
 
 /** Excel serial date (1900 system) helpers */
@@ -7,23 +8,26 @@ export const dateToSerial = (d: Date) => (Date.UTC(d.getFullYear(), d.getMonth()
 
 const pad = (n: number, l = 2) => String(n).padStart(l, '0')
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const DAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const french = () => i18n.resolvedLanguage !== 'en'
 const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi']
 
-export const NUMBER_FORMATS: { id: string; label: string; code: string; sample: string }[] = [
-  { id: 'general', label: 'Standard', code: 'General', sample: '1234,5' },
-  { id: 'number', label: 'Nombre', code: '#,##0.00', sample: '1 234,50' },
-  { id: 'integer', label: 'Entier', code: '0', sample: '1235' },
-  { id: 'currency', label: 'Monétaire (€)', code: '#,##0.00 "€"', sample: '1 234,50 €' },
-  { id: 'usd', label: 'Monétaire ($)', code: '"$"#,##0.00', sample: '$1,234.50' },
-  { id: 'percent', label: 'Pourcentage', code: '0.00%', sample: '12,35 %' },
-  { id: 'date', label: 'Date courte', code: 'dd/mm/yyyy', sample: '31/12/2025' },
-  { id: 'datelong', label: 'Date longue', code: 'dddd d mmmm yyyy', sample: 'mercredi 31 décembre 2025' },
-  { id: 'time', label: 'Heure', code: 'hh:mm:ss', sample: '13:45:00' },
-  { id: 'sci', label: 'Scientifique', code: '0.00E+00', sample: '1,23E+03' },
-  { id: 'text', label: 'Texte', code: '@', sample: 'abc' },
+export const NUMBER_FORMATS: { id: string; code: string }[] = [
+  { id: 'general', code: 'General' },
+  { id: 'number', code: '#,##0.00' },
+  { id: 'integer', code: '0' },
+  { id: 'currency', code: '#,##0.00 "€"' },
+  { id: 'usd', code: '"$"#,##0.00' },
+  { id: 'percent', code: '0.00%' },
+  { id: 'date', code: 'dd/mm/yyyy' },
+  { id: 'datelong', code: 'dddd d mmmm yyyy' },
+  { id: 'time', code: 'hh:mm:ss' },
+  { id: 'sci', code: '0.00E+00' },
+  { id: 'text', code: '@' },
 ]
 
-export const isDateFormat = (code: string) => /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) && !/^[#0,.\s%]*$/.test(code) && !/E[+-]/i.test(code)
+export const isDateFormat = (code: string) => /\[[hms]+\]/i.test(code) || /[dmyhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, '')) && !/^[#0,.\s%]*$/.test(code) && !/E[+-]/i.test(code)
 
 /** decimal separator used for display: French by default */
 const DEC = ','
@@ -67,10 +71,14 @@ function formatNumberSection(n: number, code: string, negParen = false): string 
       continue
     }
     if (ch === '\\') { if (inNum) { flush(true); inNum = false } buf += code[i + 1] ?? ''; i += 2; continue }
-    if (ch === '[') { const j = code.indexOf(']', i); const inner = code.slice(i + 1, j); if (/^[$€£]/.test(inner)) buf += inner.replace(/-.*$/, '').replace(/^\$/, '$'); i = j + 1; continue }
+    if (ch === '[') { const j = code.indexOf(']', i); const inner = code.slice(i + 1, j); if (/^[$€£]/.test(inner)) buf += inner.replace(/-.*$/, '').replace(/^\$(?=.)/, ''); i = j + 1; continue }
     if ('0#?.,'.includes(ch) || (sci && /[eE+-]/.test(ch) && inNum)) {
       if (!inNum) { flush(false); inNum = true }
       buf += ch
+    } else if (ch === '*') {
+      // "repeat to fill the cell": the repeated character is not part of the text
+      if (inNum) { flush(true); inNum = false }
+      i++
     } else if (ch === '%') {
       if (inNum) { flush(true); inNum = false }
       buf += '%'
@@ -124,14 +132,18 @@ function formatDate(n: number, code: string): string {
   const ampm = /AM\/PM|A\/P/i.test(code)
   if (ampm) H = H % 12 || 12
   let out = ''
-  const re = /"([^"]*)"|\\(.)|\[[^\]]*\]|(yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s|AM\/PM|A\/P)|(.)/gi
+  const re = /"([^"]*)"|\\(.)|\[(h+|m+|s+)\]|\[[^\]]*\]|(yyyy|yy|mmmm|mmm|mm|m|dddd|ddd|dd|d|hh|h|ss|s|AM\/PM|A\/P)|(.)/gi
   let m: RegExpExecArray | null
-  const tokens: { t: string; lit: boolean }[] = []
+  const tokens: { t: string; lit: boolean; unit?: string }[] = []
   while ((m = re.exec(code))) {
     if (m[1] !== undefined) tokens.push({ t: m[1], lit: true })
     else if (m[2] !== undefined) tokens.push({ t: m[2], lit: true })
-    else if (m[3]) tokens.push({ t: m[3], lit: false })
-    else if (m[4] !== undefined) tokens.push({ t: m[4], lit: true })
+    else if (m[3]) {
+      // [h]:mm is a duration: the total, past 24 h
+      const total = Math.floor(n * (/h/i.test(m[3]) ? 24 : /m/i.test(m[3]) ? 1440 : 86400) + 1e-7)
+      tokens.push({ t: String(total).padStart(m[3].length, '0'), lit: true, unit: m[3][0]!.toLowerCase() })
+    } else if (m[4]) tokens.push({ t: m[4], lit: false })
+    else if (m[5] !== undefined) tokens.push({ t: m[5], lit: true })
   }
   tokens.forEach((tk, i) => {
     if (tk.lit) { out += tk.t; return }
@@ -139,19 +151,20 @@ function formatDate(n: number, code: string): string {
     switch (t) {
       case 'yyyy': out += pad(Y, 4); break
       case 'yy': out += pad(Y % 100); break
-      case 'mmmm': out += MONTHS[M]; break
-      case 'mmm': out += MONTHS[M]!.slice(0, 4).replace(/\.$/, '') + (MONTHS[M]!.length > 4 ? '.' : ''); break
+      case 'mmmm': out += (french() ? MONTHS : MONTHS_EN)[M]; break
+      case 'mmm': out += !french() ? MONTHS_EN[M]!.slice(0, 3) : MONTHS[M]!.slice(0, 4).replace(/\.$/, '') + (MONTHS[M]!.length > 4 ? '.' : ''); break
       case 'mm': case 'm': {
         // minutes when adjacent to h or s
-        const prev = tokens.slice(0, i).reverse().find((x) => !x.lit)?.t.toLowerCase()
+        const prev = tokens.slice(0, i).reverse().find((x) => !x.lit || x.unit)
+        const prevT = prev?.unit ?? prev?.t.toLowerCase()
         const next = tokens.slice(i + 1).find((x) => !x.lit)?.t.toLowerCase()
-        const isMin = prev === 'h' || prev === 'hh' || next === 's' || next === 'ss'
+        const isMin = prevT === 'h' || prevT === 'hh' || next === 's' || next === 'ss'
         const val = isMin ? mi : M + 1
         out += t === 'mm' ? pad(val) : String(val)
         break
       }
-      case 'dddd': out += DAYS[W]; break
-      case 'ddd': out += DAYS[W]!.slice(0, 3) + '.'; break
+      case 'dddd': out += (french() ? DAYS : DAYS_EN)[W]; break
+      case 'ddd': out += french() ? DAYS[W]!.slice(0, 3) + '.' : DAYS_EN[W]!.slice(0, 3); break
       case 'dd': out += pad(D); break
       case 'd': out += String(D); break
       case 'hh': out += pad(H); break
@@ -174,7 +187,7 @@ export interface Formatted {
 export function formatValue(v: V, code?: string): Formatted {
   if (v === null || v === undefined || v === '') return { text: '', align: 'left' }
   if (v instanceof FErr) return { text: v.code, align: 'center', color: '#dc2626' }
-  if (typeof v === 'boolean') return { text: v ? 'VRAI' : 'FAUX', align: 'center' }
+  if (typeof v === 'boolean') return { text: french() ? (v ? 'VRAI' : 'FAUX') : v ? 'TRUE' : 'FALSE', align: 'center' }
   if (typeof v === 'string') return { text: v, align: 'left' }
   if (!code || code === 'General') return { text: formatGeneral(v), align: 'right' }
   if (code === '@') return { text: String(v), align: 'left' }

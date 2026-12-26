@@ -78,7 +78,8 @@
     "allTools": "Tous les outils",
     "filterAll": "Tous",
     "filterTools": "Filtrer les outils",
-    "noResult": "Aucun résultat."
+    "noResult": "Aucun résultat.",
+    "recentGone": "Edavio n'a plus de copie de « {{name}} » (fichier trop lourd ou données effacées). Ouvrez-le à nouveau depuis votre dossier."
   },
   "tools": {
     "pdfEditor": {
@@ -155,7 +156,8 @@
         "selectHint": "Cliquez sur un élément pour le modifier · double-clic sur un texte pour l'éditer · clic sur le bord d'un cadre du PDF pour le supprimer",
         "noOptions": "Aucune option pour cet outil",
         "makeEditable": "Rendre modifiable (déplacer, redimensionner, changer la couleur)",
-        "makeEditableShort": "Modifier"
+        "makeEditableShort": "Modifier",
+        "systemFonts": "Polices du PC"
       },
       "signature": {
         "title": "Ajouter une signature",
@@ -260,6 +262,24 @@
         "cancel": "Annuler",
         "open": "Ouvrir",
         "note": "Le fichier reste sur cet appareil ; le mot de passe n'est jamais envoyé nulle part."
+      },
+      "prevPage": "Page précédente",
+      "nextPage": "Page suivante",
+      "prev": "Précédente",
+      "next": "Suivante",
+      "duplicateError": "Impossible de dupliquer cette page.",
+      "imageError": "Impossible de lire cette image.",
+      "exportCovered": "PDF exporté. Attention, page(s) {{pages}} : une image ou un texte particulier reste dans le fichier sous une zone masquée. Pour l'effacer vraiment, utilisez « Exporter aplati ».",
+      "stamps": {
+        "approved": "APPROUVÉ",
+        "rejected": "REFUSÉ",
+        "draft": "BROUILLON",
+        "confidential": "CONFIDENTIEL",
+        "final": "FINAL",
+        "copy": "COPIE",
+        "urgent": "URGENT",
+        "paid": "PAYÉ",
+        "done": "✔ FAIT"
       }
     },
     "documentEditor": {
@@ -305,7 +325,12 @@
       "colShort": "Col",
       "resetTableWidth": "Réinitialiser la largeur du tableau (100 %)",
       "deleteTable": "Supprimer le tableau",
-      "resizeTableHint": "Glisser pour ajuster la largeur du tableau"
+      "resizeTableHint": "Glisser pour ajuster la largeur du tableau",
+      "linkAddress": "Adresse du lien",
+      "cancel": "Annuler",
+      "tableHead": "Colonne {{n}}",
+      "webPage": "Page web",
+      "plainText": "Texte brut"
     },
     "spreadsheetEditor": {
       "name": "Éditeur de feuilles de calcul",
@@ -851,11 +876,11 @@
     "tabs": "Onglets ouverts",
     "untitled": "Sans titre",
     "closeTab": "Fermer l'onglet",
-    "closeTitle": "Voulez-vous vraiment quitter ?",
-    "closeBody": "« {{name}} » est ouvert. Les modifications non exportées seront perdues. Vous pouvez d'abord enregistrer le projet (.edavio) pour reprendre plus tard exactement où vous en êtes.",
-    "no": "Non, rester",
-    "yes": "Oui, quitter",
-    "saveAndClose": "Enregistrer le projet et quitter",
+    "closeTitle": "Fermer ce document ?",
+    "closeBody": "« {{name}} » contient des modifications non enregistrées. Enregistrez le projet (.edavio) pour reprendre exactement où vous en êtes, sinon elles seront perdues.",
+    "no": "Annuler",
+    "yes": "Fermer sans enregistrer",
+    "saveAndClose": "Enregistrer et fermer",
     "saveProject": "Exporter le projet",
     "saveProjectHint": "Ctrl+S enregistre au même endroit. Sans emplacement déjà choisi, ouvre Enregistrer sous.",
     "openProject": "Ouvrir un projet .edavio",
@@ -865,15 +890,17 @@
     "recoverBody_other": "{{count}} documents n'ont pas été fermés proprement. Voulez-vous les récupérer ?",
     "recoverRestore": "Restaurer",
     "recoverDiscard": "Ignorer",
-    "closeManyConfirm_one": "Un de ces onglets contient du travail non exporté. Fermer quand même ?",
-    "closeManyConfirm_other": "{{count}} de ces onglets contiennent du travail non exporté. Fermer quand même ?",
+    "closeManyConfirm_one": "Un de ces onglets contient des modifications non enregistrées. Fermer quand même ?",
+    "closeManyConfirm_other": "{{count}} de ces onglets contiennent des modifications non enregistrées. Fermer quand même ?",
     "closeOthers": "Fermer les autres onglets",
     "closeRight": "Fermer les onglets à droite",
     "closeAll": "Fermer tous les onglets",
     "newTab": "Créer…",
     "moveLeft": "Déplacer à gauche",
     "moveRight": "Déplacer à droite",
-    "unsaved": "Contient du travail"
+    "unsaved": "Modifications non enregistrées",
+    "saveError": "Enregistrement impossible. Le fichier est peut-être ouvert dans un autre programme, ou le dossier protégé en écriture.",
+    "unsupported": "Edavio ne sait pas modifier « {{name}} »."
   },
   "xl": {
     "addSheet": "Ajouter une feuille",
@@ -1100,7 +1127,18 @@
     "sheetSize": "Taille de la feuille",
     "rowsCount": "Nombre de lignes",
     "colsCount": "Nombre de colonnes",
-    "sizeHint": "Le minimum correspond à la dernière cellule utilisée."
+    "sizeHint": "Le minimum correspond à la dernière cellule utilisée.",
+    "fmt_general": "Standard",
+    "fmt_number": "Nombre",
+    "fmt_integer": "Entier",
+    "fmt_currency": "Monétaire (€)",
+    "fmt_usd": "Monétaire ($)",
+    "fmt_percent": "Pourcentage",
+    "fmt_date": "Date courte",
+    "fmt_datelong": "Date longue",
+    "fmt_time": "Heure",
+    "fmt_sci": "Scientifique",
+    "fmt_text": "Texte"
   },
   "compressor": {
     "drop": "Déposez vos fichiers ici ou cliquez pour parcourir",
@@ -1131,7 +1169,9 @@
     "estimate": "Estimer",
     "estimateOf": "original",
     "targetHint": "Essaie des réglages de plus en plus forts jusqu'à passer sous la taille visée.",
-    "targetMissed": "taille cible non atteinte"
+    "targetMissed": "taille cible non atteinte",
+    "encrypted": "Ce PDF est protégé par mot de passe. Retirez d'abord le mot de passe (Outils PDF › Déverrouiller).",
+    "bigger": "plus lourd que l'original"
   },
   "archive": {
     "create": "Créer une archive",
@@ -1205,7 +1245,20 @@
       "hasGps": "Cette photo enregistre un lieu : {{lat}}, {{lon}}.",
       "strip": "Tout supprimer et télécharger",
       "stripped": "Une copie sans aucune métadonnée a été téléchargée.",
-      "error": "Impossible de lire ce fichier."
+      "error": "Impossible de lire ce fichier.",
+      "stripUnsupported": "Les métadonnées ne peuvent être retirées que des fichiers JPG, PNG et WebP.",
+      "tag_make": "Marque",
+      "tag_model": "Modèle",
+      "tag_lens": "Objectif",
+      "tag_aperture": "Ouverture",
+      "tag_shutter": "Temps d'exposition",
+      "tag_iso": "ISO",
+      "tag_focal": "Focale",
+      "tag_taken": "Prise le",
+      "tag_software": "Logiciel",
+      "tag_width": "Largeur",
+      "tag_height": "Hauteur",
+      "tag_orientation": "Orientation"
     },
     "qr": {
       "generate": "Générer",
@@ -1238,7 +1291,8 @@
       "modeCrop": "Recadrer (remplir)",
       "modeFit": "Ajuster (garder les proportions)",
       "quality": "Qualité"
-    }
+    },
+    "noSuchPage": "Aucune page ne correspond."
   },
   "read": {
     "drop": "Déposez un fichier ici ou cliquez pour parcourir",
@@ -1309,7 +1363,9 @@
     "failed": "Échec du téléchargement :",
     "update": "mettre à jour",
     "rights": "À utiliser pour du contenu dont vous avez le droit de disposer.",
-    "preparing": "Préparation…"
+    "preparing": "Préparation…",
+    "finalizing": "Finalisation (assemblage son et image)…",
+    "installBusy": "Un téléchargement est en cours. Attendez la fin ou annulez-le avant de mettre à jour yt-dlp."
   },
   "theme": {
     "label": "Thème",
@@ -1362,7 +1418,7 @@
       "allowPrint": "Autoriser l'impression",
       "allowCopy": "Autoriser la copie du texte",
       "allowEdit": "Autoriser la modification et les annotations",
-      "note": "Chiffrement AES 128 bits. Conservez bien le mot de passe : il ne peut pas être récupéré.",
+      "note": "Chiffrement AES 256 bits. Conservez bien le mot de passe : il ne peut pas être récupéré.",
       "run": "Protéger et télécharger",
       "done": "PDF protégé téléchargé.",
       "error": "Impossible de protéger ce PDF.",
@@ -1431,7 +1487,8 @@
       "error": "Le traitement a échoué.",
       "rows": "Lignes",
       "cols": "Par ligne",
-      "repeatTotal": "= {{n}}× sur la page"
+      "repeatTotal": "= {{n}}× sur la page",
+      "badPages": "« {{name}} » a {{n}} page(s) : indiquez des pages qui existent, par exemple 1-3, 5."
     },
     "compare": {
       "drop": "Déposer un PDF",
@@ -1465,7 +1522,9 @@
       "page": "page {{n}}",
       "run": "Caviarder {{n}} et télécharger",
       "done": "{{n}} passage(s) caviardé(s) définitivement. Téléchargé.",
-      "error": "Un problème est survenu avec ce PDF."
+      "error": "Un problème est survenu avec ce PDF.",
+      "notRemoved": "Ce texte n'a pas pu être retiré avec certitude (police ou structure inhabituelle) : aucun fichier n'a été enregistré. Utilisez l'éditeur PDF, outil Masquer, puis « Exporter aplati ».",
+      "elsewhere": "Attention : le mot apparaît encore hors des pages (titre du fichier, signets, commentaires ou champs de formulaire)."
     },
     "form": {
       "drop": "Dépose un formulaire PDF ici ou clique",
@@ -1475,7 +1534,8 @@
       "flatten": "Aplatir le formulaire une fois rempli (il ne sera plus modifiable)",
       "run": "Remplir et télécharger",
       "done": "Formulaire rempli et téléchargé.",
-      "error": "Un problème est survenu avec ce PDF."
+      "error": "Un problème est survenu avec ce PDF.",
+      "partial": "Fichier téléchargé, mais ces champs n'ont pas pu être remplis : {{names}}."
     }
   },
   "palette": {
@@ -1546,12 +1606,24 @@
       "noMatch": "Aucune occurrence trouvée — rien à télécharger.",
       "done": "{{n}} fichier(s) mis à jour et téléchargé(s).",
       "error": "Une erreur est survenue.",
-      "run": "Remplacer et télécharger"
+      "run": "Remplacer et télécharger",
+      "badRegex": "Cette expression régulière n'est pas valide."
     }
   },
   "update": {
     "available": "Edavio {{version}} est prête à être installée.",
     "restart": "Redémarrer",
     "dismiss": "Ignorer"
+  },
+  "a11y": {
+    "openFile": "Ouvrir un fichier",
+    "selectFiles": "Choisir des fichiers",
+    "selectFolder": "Choisir un dossier",
+    "close": "Fermer",
+    "remove": "Retirer",
+    "delete": "Supprimer",
+    "filter": "Filtrer",
+    "choices": "Liste de choix",
+    "loading": "Chargement…"
   }
 }

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
-import { Home, ArrowLeft } from 'lucide-react'
+import { Home } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 export default function NotFoundPage() {
@@ -19,12 +19,6 @@ export default function NotFoundPage() {
         <Link to="/">
           <Home className="size-4" />
           {t('notFound.back')}
-        </Link>
-      </Button>
-      <Button asChild variant="ghost" size="sm" className="mt-3">
-        <Link to="/">
-          <ArrowLeft className="size-3.5" />
-          Go back
         </Link>
       </Button>
     </div>

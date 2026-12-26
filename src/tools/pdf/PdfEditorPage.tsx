@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from '@/workspace/tabRouter'
 import { PDFDocument } from 'pdf-lib'
 import { TextLayer } from 'pdfjs-dist'
-import { decryptPdf } from '../shared/pdfCrypto'
+import { decryptPdf, editablePdfBytes, isPasswordError } from '../shared/pdfCrypto'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import {
   AlignJustify,
@@ -62,8 +62,11 @@ import type { PolygonKind } from './shapeGeometry'
 import { baselineFromTop, fitLetterSpacing, lineHeightFactor, measureTextWidth } from './fontInfo'
 import { extractPageShapes } from './pdfShapes'
 import { useTabBridge } from '@/workspace/useTabBridge'
+import { useTabListening } from '@/workspace/tabActive'
 import { base64ToBytes, bytesToBase64, isProjectFile, type ProjectFile } from '@/workspace/project'
 import { applySuppressions, type Suppression } from './pdfSuppress'
+import { turn, turnAnnotation } from './annGeometry'
+import { appendPageCopy } from './pdfPages'
 import type { TextSuppression } from './pdfTextRemover'
 import { SignatureModal } from './SignatureModal'
 import {
@@ -125,6 +128,7 @@ interface HistorySnapshot {
   suppressions: Suppression[]
   /** Page order / rotation at that moment (page operations are undoable too) */
   pages?: PageEntry[]
+  decor?: Decor
 }
 
 type ZoomMode = 'custom' | 'fit-width' | 'fit-page'
@@ -432,6 +436,8 @@ export default function PdfEditorPage() {
   const suppressionsRef = useRef<Suppression[]>(suppressions)
   const pdfRef = useRef<PdfState | null>(pdf)
   const openProjectFileRef = useRef<((f: File) => Promise<void>) | null>(null)
+  const openElsewhereRef = useRef<((f: File) => boolean) | null>(null)
+  const listening = useTabListening()
   const syncSeqRef = useRef(0)
   const pristinePdfTextRef = useRef<TextAnnotation | null>(null)
 
@@ -480,14 +486,17 @@ export default function PdfEditorPage() {
           annotationsRef.current = cleared
           setAnnotations(cleared)
           setHistory((prev) =>
-            prev.map((snap) => ({
-              ...snap,
-              annotations: snap.annotations.map((a) =>
-                a.id === pendingTransparent.annId && a.type === 'text'
-                  ? { ...a, backgroundColor: null }
-                  : a,
-              ),
-            })),
+            prev.map((snap) =>
+              // the other steps keep their arrays: that is how "nothing changed since the last save" is recognised
+              snap.annotations.some((a) => a.id === pendingTransparent.annId)
+                ? {
+                    ...snap,
+                    annotations: snap.annotations.map((a) =>
+                      a.id === pendingTransparent.annId && a.type === 'text' ? { ...a, backgroundColor: null } : a,
+                    ),
+                  }
+                : snap,
+            ),
           )
         }
       } catch (err) {
@@ -508,7 +517,7 @@ export default function PdfEditorPage() {
         const sliced = prev.slice(0, historyIdx + 1)
         const updated = [
           ...sliced,
-          { annotations: nextAnns, suppressions: nextSuppressions, pages: nextPages },
+          { annotations: nextAnns, suppressions: nextSuppressions, pages: nextPages, decor: decorRef.current },
         ].slice(-50)
         setHistoryIdx(updated.length - 1)
         return updated
@@ -517,53 +526,46 @@ export default function PdfEditorPage() {
     [historyIdx],
   )
 
-  const undo = useCallback(() => {
-    if (historyIdx <= 0) return
-    const nextIdx = historyIdx - 1
+  const goToStep = useCallback((nextIdx: number) => {
     const snap = history[nextIdx]
     if (!snap) return
-    const prevSupCount = suppressionsRef.current.length
+    const sameRemoved =
+      snap.suppressions.length === suppressionsRef.current.length &&
+      snap.suppressions.every((x, i) => x.id === suppressionsRef.current[i]?.id)
+    pristinePdfTextRef.current = null
     setHistoryIdx(nextIdx)
     setAnnotations(snap.annotations)
     setSuppressions(snap.suppressions)
     if (snap.pages) {
+      // stay on the page being looked at, wherever this step puts it
+      const viewed = pagesRef.current[currentIndex]?.id
+      const at = snap.pages.findIndex((p) => p.id === viewed)
+      const idx = at >= 0 ? at : Math.min(currentIndex, snap.pages.length - 1)
       setPages(snap.pages)
       pagesRef.current = snap.pages
-      setCurrentIndex((i) => Math.min(i, snap.pages!.length - 1))
+      setCurrentIndex(idx)
+      setPageInput(String(idx + 1))
+    }
+    if (snap.decor) {
+      setDecor(snap.decor)
+      decorRef.current = snap.decor
     }
     annotationsRef.current = snap.annotations
     suppressionsRef.current = snap.suppressions
     setSelectedId(null)
     setSelectedShapeId(null)
     setEditingTextId(null)
-    if (snap.suppressions.length !== prevSupCount) {
-      void syncWorkingPdf(snap.suppressions)
-    }
-  }, [history, historyIdx, syncWorkingPdf])
+    if (!sameRemoved) void syncWorkingPdf(snap.suppressions)
+  }, [history, currentIndex, syncWorkingPdf])
 
-  const redo = useCallback(() => {
-    if (historyIdx >= history.length - 1) return
-    const nextIdx = historyIdx + 1
-    const snap = history[nextIdx]
-    if (!snap) return
-    const prevSupCount = suppressionsRef.current.length
-    setHistoryIdx(nextIdx)
-    setAnnotations(snap.annotations)
-    setSuppressions(snap.suppressions)
-    if (snap.pages) {
-      setPages(snap.pages)
-      pagesRef.current = snap.pages
-      setCurrentIndex((i) => Math.min(i, snap.pages!.length - 1))
-    }
-    annotationsRef.current = snap.annotations
-    suppressionsRef.current = snap.suppressions
-    setSelectedId(null)
-    setSelectedShapeId(null)
-    setEditingTextId(null)
-    if (snap.suppressions.length !== prevSupCount) {
-      void syncWorkingPdf(snap.suppressions)
-    }
-  }, [history, historyIdx, syncWorkingPdf])
+  const undo = useCallback(() => { if (historyIdx > 0) goToStep(historyIdx - 1) }, [historyIdx, goToStep])
+  const redo = useCallback(() => { if (historyIdx < history.length - 1) goToStep(historyIdx + 1) }, [historyIdx, history.length, goToStep])
+
+  const applyDecor = useCallback((next: Decor) => {
+    decorRef.current = next
+    setDecor(next)
+    pushHistory(annotationsRef.current)
+  }, [pushHistory])
 
   const addAnnotation = useCallback(
     (ann: Annotation, recordHistory = true) => {
@@ -708,7 +710,9 @@ export default function PdfEditorPage() {
         current.italic === pristine.italic
       ) {
         // Zero edits made: revert the replacement so the original PDF text keeps its exact font, size, and color
-        const nextAnns = annotationsRef.current.filter((a) => a.id !== pristine.id)
+        const before = history[historyIdx - 1]
+        const rest = annotationsRef.current.filter((a) => a.id !== pristine.id)
+        const nextAnns = before && before.annotations.length === rest.length ? before.annotations : rest
         annotationsRef.current = nextAnns
         setAnnotations(nextAnns)
         setSelectedId((prev) => (prev === pristine.id ? null : prev))
@@ -717,7 +721,8 @@ export default function PdfEditorPage() {
           !!pristine.suppressionId &&
           suppressionsRef.current.some((s) => s.id === pristine.suppressionId)
         if (hadSup) {
-          const nextSup = suppressionsRef.current.filter((s) => s.id !== pristine.suppressionId)
+          const kept = suppressionsRef.current.filter((s) => s.id !== pristine.suppressionId)
+          const nextSup = before && before.suppressions.length === kept.length ? before.suppressions : kept
           suppressionsRef.current = nextSup
           setSuppressions(nextSup)
           void syncWorkingPdf(nextSup)
@@ -735,7 +740,7 @@ export default function PdfEditorPage() {
       }
     }
     pushHistory(annotationsRef.current)
-  }, [historyIdx, pushHistory, syncWorkingPdf])
+  }, [history, historyIdx, pushHistory, syncWorkingPdf])
 
   const deleteAnnotation = useCallback(
     (id: string) => {
@@ -752,8 +757,9 @@ export default function PdfEditorPage() {
   const copiedRef = useRef<Annotation | null>(null)
   const duplicateAnnotation = useCallback(
     (id: string, override?: Annotation) => {
-      const src = override ?? annotationsRef.current.find((a) => a.id === id)
-      if (!src) return
+      const found = override ?? annotationsRef.current.find((a) => a.id === id)
+      if (!found || !currentEntry) return
+      const src = { ...found, pageId: currentEntry.id } // pasting goes to the page on screen
       const offset = 16
       let copy: Annotation
       switch (src.type) {
@@ -792,12 +798,13 @@ export default function PdfEditorPage() {
       pushHistory(next)
       setSelectedId(copy.id)
     },
-    [pushHistory],
+    [pushHistory, currentEntry],
   )
 
   // ── Load file ──────────────────────────────────────────────────────────────
   const loadFile = useCallback(
     async (file: File) => {
+      if (openElsewhereRef.current?.(file)) return
       if (isProjectFile(file)) {
         try {
           await openProjectFileRef.current?.(file)
@@ -811,10 +818,16 @@ export default function PdfEditorPage() {
       setPageProxy(null)
       setPdf(null)
       setPages([])
-      setAnnotations([])
-      setSuppressions([])
-      suppressionsRef.current = []
-      setHistory([{ annotations: [], suppressions: [] }])
+      const noAnnotations: Annotation[] = [], noSuppressions: Suppression[] = [], noDecor: Decor = {}
+      setAnnotations(noAnnotations)
+      annotationsRef.current = noAnnotations
+      setSuppressions(noSuppressions)
+      suppressionsRef.current = noSuppressions
+      setDecor(noDecor)
+      decorRef.current = noDecor
+      pristinePdfTextRef.current = null
+      copiedRef.current = null
+      setHistory([{ annotations: noAnnotations, suppressions: noSuppressions }])
       setHistoryIdx(0)
       setSelectedId(null)
       setEditingTextId(null)
@@ -824,7 +837,7 @@ export default function PdfEditorPage() {
 
       try {
         const pdfjs = await loadPdfJs()
-        const rawBytes = new Uint8Array(await file.arrayBuffer())
+        const rawBytes = await editablePdfBytes(new Uint8Array(await file.arrayBuffer()))
         // Pass a copy so pdfjs worker doesn't detach rawBytes
         const doc = await pdfjs.getDocument({ data: rawBytes.slice(), fontExtraProperties: true })
           .promise
@@ -848,10 +861,10 @@ export default function PdfEditorPage() {
         })
         setPages(entries)
         pagesRef.current = entries
-        setHistory([{ annotations: [], suppressions: [], pages: entries }])
+        setHistory([{ annotations: noAnnotations, suppressions: noSuppressions, pages: entries, decor: noDecor }])
         setHistoryIdx(0)
       } catch (e) {
-        if ((e as { name?: string })?.name === 'PasswordException') {
+        if (isPasswordError(e)) {
           setPwdFile(file)
           setPwdWrong(false)
         } else {
@@ -873,13 +886,14 @@ export default function PdfEditorPage() {
         const file = new File([decrypted as BlobPart], pwdFile.name, { type: 'application/pdf' })
         setPwdFile(null)
         await loadFile(file)
-      } catch {
-        setPwdWrong(true)
+      } catch (e) {
+        if (isPasswordError(e)) setPwdWrong(true)
+        else { setPwdFile(null); setError(t('tools.pdfEditor.loadError')) }
       } finally {
         setPwdBusy(false)
       }
     },
-    [pwdFile, loadFile],
+    [pwdFile, loadFile, t],
   )
 
   const createBlankPdf = useCallback(async () => {
@@ -907,11 +921,14 @@ export default function PdfEditorPage() {
       setSuppressions(d.suppressions)
       suppressionsRef.current = d.suppressions
       pdfRef.current = { doc, originalBytes: raw, workingBytes: raw, name: d.name }
-      setHistory([{ annotations: d.annotations, suppressions: d.suppressions, pages: d.pages }])
+      const dec = d.decor ?? {}
+      setHistory([{ annotations: d.annotations, suppressions: d.suppressions, pages: d.pages, decor: dec }])
       setHistoryIdx(0)
       setCurrentIndex(Math.min(d.currentIndex ?? 0, d.pages.length - 1))
       setSelectedId(null)
-      setDecor(d.decor ?? {})
+      setPageInput(String(Math.min(d.currentIndex ?? 0, d.pages.length - 1) + 1))
+      setDecor(dec)
+      decorRef.current = dec
       if (d.suppressions.length) void syncWorkingPdf(d.suppressions)
     } catch {
       setError(t('workspace.projectError'))
@@ -920,9 +937,9 @@ export default function PdfEditorPage() {
     }
   }, [syncWorkingPdf, t])
 
-  const { saveProject, openProjectFile } = useTabBridge({
+  const { saveProject, openProjectFile, openElsewhere, markExported } = useTabBridge({
     hasContent: pdf !== null,
-    version: historyIdx,
+    version: [annotations, suppressions, pages, decor],
     title: pdf?.name.replace(/\.pdf$/i, ''),
     getProject: (): ProjectFile => {
       const cur = pdfRef.current!
@@ -933,6 +950,7 @@ export default function PdfEditorPage() {
     },
   })
   openProjectFileRef.current = openProjectFile
+  openElsewhereRef.current = openElsewhere
 
   // ── Load file passed via router state or custom event ─────────────────────
   useEffect(() => {
@@ -956,15 +974,6 @@ export default function PdfEditorPage() {
       })
     }
   }, [location.state, location.pathname, navigate, loadFile, createBlankPdf, restoreProject])
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const file = (e as CustomEvent<{ file: File }>).detail?.file
-      if (file) void loadFile(file)
-    }
-    window.addEventListener('edavio:open-file', handler)
-    return () => window.removeEventListener('edavio:open-file', handler)
-  }, [loadFile])
 
   // ── Load active page proxy & dimensions ────────────────────────────────────
   useEffect(() => {
@@ -1103,12 +1112,20 @@ export default function PdfEditorPage() {
 
   const rotatePage = useCallback(
     (idx: number) => {
+      const target = pagesRef.current[idx]
+      if (!target) return
+      // a mirrored page is drawn flipped: turning it the other way makes it turn clockwise on screen
+      const by = target.mirrored ? 270 : 90
+      const side = target.userRotation % 180 !== 0
+      const w = side ? target.baseHeight : target.baseWidth
+      const h = side ? target.baseWidth : target.baseHeight
+      const nextAnns = annotationsRef.current.map((a) => (a.pageId === target.id ? turnAnnotation(a, w, h, by) : a))
+      annotationsRef.current = nextAnns
+      setAnnotations(nextAnns)
+      setEditingTextId(null)
       commitPages(
-        pagesRef.current.map((p, i) =>
-          i === idx
-            ? { ...p, userRotation: ((p.userRotation + 90) % 360) as 0 | 90 | 180 | 270 }
-            : p,
-        ),
+        pagesRef.current.map((p, i) => (i === idx ? { ...p, userRotation: turn(p.userRotation + by) } : p)),
+        nextAnns,
       )
     },
     [commitPages],
@@ -1123,12 +1140,43 @@ export default function PdfEditorPage() {
     [commitPages],
   )
 
+  const duplicatingRef = useRef(false)
   const duplicatePage = useCallback(
-    (idx: number) => {
-      const target = pages[idx]
-      if (!target) return
+    async (idx: number) => {
+      const target = pagesRef.current[idx]
+      const source = pdfRef.current
+      if (!target || !source || duplicatingRef.current) return
+      duplicatingRef.current = true
+      let originalIndex = target.originalIndex
+      try {
+        if (originalIndex !== null) {
+          // The copy gets its own page in the file: editing its text must not touch the first one
+          const added = await appendPageCopy(source.originalBytes, originalIndex)
+          const copies = suppressionsRef.current
+            .filter((x) => x.originalPageIndex === originalIndex)
+            .map((x) => ({ ...x, id: uid(), originalPageIndex: added.index }))
+          const nextSup = copies.length ? [...suppressionsRef.current, ...copies] : suppressionsRef.current
+          const { bytes } = await applySuppressions(added.bytes, nextSup)
+          const pdfjs = await loadPdfJs()
+          const doc = await pdfjs.getDocument({ data: bytes.slice(), fontExtraProperties: true }).promise
+          if (pdfRef.current?.originalBytes !== source.originalBytes) return // another file was opened meanwhile
+          syncSeqRef.current++
+          const next: PdfState = { ...pdfRef.current, doc, originalBytes: added.bytes, workingBytes: bytes }
+          pdfRef.current = next
+          setPdf(next)
+          suppressionsRef.current = nextSup
+          setSuppressions(nextSup)
+          originalIndex = added.index
+        }
+      } catch (err) {
+        console.error(err)
+        setError(t('tools.pdfEditor.duplicateError'))
+        return
+      } finally {
+        duplicatingRef.current = false
+      }
       const newPageId = `pg-dup-${uid()}`
-      const clone: PageEntry = { ...target, id: newPageId }
+      const clone: PageEntry = { ...target, id: newPageId, originalIndex }
       const pageAnns = annotationsRef.current
         .filter((a) => a.pageId === target.id)
         .map((a) => ({ ...a, id: uid(), pageId: newPageId }))
@@ -1144,7 +1192,7 @@ export default function PdfEditorPage() {
       setCurrentIndex(idx + 1)
       setPageInput(String(idx + 2))
     },
-    [pages, commitPages],
+    [commitPages, t],
   )
 
   const addBlankPage = useCallback(() => {
@@ -1178,7 +1226,8 @@ export default function PdfEditorPage() {
         pagesRef.current.filter((_, i) => i !== idx),
         nextAnns,
       )
-      const nextIdx = Math.min(currentIndex, pages.length - 2)
+      // deleting a page above the one on screen keeps that one on screen
+      const nextIdx = Math.min(idx < currentIndex ? currentIndex - 1 : currentIndex, pages.length - 2)
       setSelectedId(null)
       setEditingTextId(null)
       setCurrentIndex(nextIdx)
@@ -1254,9 +1303,9 @@ export default function PdfEditorPage() {
   const insertStamp = useCallback((id: string) => {
     const st = STAMPS.find((x) => x.id === id)
     if (!st) return
-    const { dataUrl, ratio } = makeStamp(st.text, st.color)
+    const { dataUrl, ratio } = makeStamp(t(st.key), st.color)
     insertImageOnPage(dataUrl, ratio, 'image')
-  }, [insertImageOnPage])
+  }, [insertImageOnPage, t])
 
   const insertTable = useCallback((o: { rows: number; cols: number; rowH: number; color: string; width: number }) => {
     if (!currentEntry) return
@@ -1298,8 +1347,19 @@ export default function PdfEditorPage() {
       const img = new Image()
       img.onload = () => {
         const ratio = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1.5
-        insertImageOnPage(dataUrl, ratio, 'image')
+        let url = dataUrl
+        if (/^data:image\/jpe?g/i.test(dataUrl)) {
+          // Phone photos are often stored sideways with a "turn me" tag that PDFs ignore: redraw them upright
+          const cv = document.createElement('canvas')
+          const k = Math.min(1, 4000 / Math.max(img.naturalWidth, img.naturalHeight))
+          cv.width = Math.round(img.naturalWidth * k)
+          cv.height = Math.round(img.naturalHeight * k)
+          cv.getContext('2d')?.drawImage(img, 0, 0, cv.width, cv.height)
+          url = cv.toDataURL('image/jpeg', 0.92)
+        }
+        insertImageOnPage(url, ratio, 'image')
       }
+      img.onerror = () => setError(t('tools.pdfEditor.imageError'))
       img.src = dataUrl
     }
     reader.readAsDataURL(file)
@@ -1311,7 +1371,7 @@ export default function PdfEditorPage() {
     setExporting(true)
     setError(null)
     try {
-      const bytes = await exportAnnotatedPdf({
+      const { bytes, covered } = await exportAnnotatedPdf({
         rawBytes: pdf.workingBytes,
         pdfjsDoc: pdf.doc,
         pages,
@@ -1319,7 +1379,7 @@ export default function PdfEditorPage() {
         decor,
         flatten,
       })
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
+      const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       const base = pdf.name.replace(/\.pdf$/i, '')
@@ -1328,9 +1388,11 @@ export default function PdfEditorPage() {
       document.body.appendChild(a)
       a.click()
       a.remove()
-      URL.revokeObjectURL(url)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      markExported()
       setExportNotice(t('tools.pdfEditor.exportSuccess'))
       setTimeout(() => setExportNotice(null), 3500)
+      if (covered.length) setError(t('tools.pdfEditor.exportCovered', { pages: covered.join(', ') }))
     } catch (err) {
       console.error(err)
       setError(t('tools.pdfEditor.exportError'))
@@ -1344,14 +1406,14 @@ export default function PdfEditorPage() {
     setPreviewLoading(true)
     setError(null)
     try {
-      const bytes = await exportAnnotatedPdf({
+      const { bytes } = await exportAnnotatedPdf({
         rawBytes: pdf.workingBytes,
         pdfjsDoc: pdf.doc,
         pages,
         annotations,
         decor,
       })
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'application/pdf' })
+      const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' })
       if (previewUrl) URL.revokeObjectURL(previewUrl)
       setPreviewUrl(URL.createObjectURL(blob))
     } catch (err) {
@@ -1362,9 +1424,10 @@ export default function PdfEditorPage() {
     }
   }
 
+  const searchedRef = useRef('')
   // ── Search across PDF pages ────────────────────────────────────────────────
   useEffect(() => {
-    if (!pdf || !searchOpen) return
+    if (!pdf || !searchOpen) { searchedRef.current = ''; return }
     const q = searchQuery.trim().toLowerCase()
     if (!q) {
       queueMicrotask(() => {
@@ -1390,6 +1453,9 @@ export default function PdfEditorPage() {
       }
       if (cancelled) return
       setSearchMatches(hits)
+      // only a new search moves the view; editing or reordering pages with the bar open must not
+      if (searchedRef.current === q) { setSearchIdx((i) => Math.min(i, Math.max(0, hits.length - 1))); return }
+      searchedRef.current = q
       setSearchIdx(0)
       if (hits.length > 0 && hits[0] !== undefined) {
         goTo(hits[0] + 1)
@@ -1413,7 +1479,7 @@ export default function PdfEditorPage() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!pdf || signModalOpen) return
+      if (!pdf || signModalOpen || !listening()) return
       const el = e.target as HTMLElement | null
       const tag = el?.tagName
       // Only real text fields keep their own native undo; selects, colour pickers,
@@ -1738,7 +1804,7 @@ export default function PdfEditorPage() {
           size="icon-sm"
           onClick={() => goTo(currentIndex)}
           disabled={currentIndex <= 0}
-          aria-label="Previous page"
+          aria-label={t('tools.pdfEditor.prevPage')}
         >
           <ChevronLeft className="size-4" />
         </Button>
@@ -1765,7 +1831,7 @@ export default function PdfEditorPage() {
           size="icon-sm"
           onClick={() => goTo(currentIndex + 2)}
           disabled={currentIndex >= pages.length - 1}
-          aria-label="Next page"
+          aria-label={t('tools.pdfEditor.nextPage')}
         >
           <ChevronRight className="size-4" />
         </Button>
@@ -2065,7 +2131,7 @@ export default function PdfEditorPage() {
                 <p className="mb-1 mt-2 px-2.5 text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-tertiary)]">{t('tools.pdfEditor.decor.stamps')}</p>
                 <div className="grid grid-cols-2 gap-1">
                   {STAMPS.map((st) => (
-                    <button key={st.id} type="button" onClick={() => { setToolsOpen(false); insertStamp(st.id) }} className="rounded-md border px-2 py-1 text-[11px] font-bold" style={{ color: st.color, borderColor: st.color }}>{st.text}</button>
+                    <button key={st.id} type="button" onClick={() => { setToolsOpen(false); insertStamp(st.id) }} className="rounded-md border px-2 py-1 text-[11px] font-bold" style={{ color: st.color, borderColor: st.color }}>{t(st.key)}</button>
                   ))}
                 </div>
               </div>
@@ -2247,7 +2313,7 @@ export default function PdfEditorPage() {
                 const cur = selectedAnn?.type === 'text' ? selectedAnn.fontFamily : styleConfig.fontFamily
                 const list = systemFonts.includes(cur) || ['Helvetica', 'TimesRoman', 'Courier'].includes(cur) ? systemFonts : [cur, ...systemFonts]
                 return list.length ? (
-                  <optgroup label={t('tools.pdfEditor.props.systemFonts', { defaultValue: 'Polices du PC' })}>
+                  <optgroup label={t('tools.pdfEditor.props.systemFonts')}>
                     {list.map((f) => <option key={f} value={f}>{f}</option>)}
                   </optgroup>
                 ) : null
@@ -2403,7 +2469,7 @@ export default function PdfEditorPage() {
             }}
             onRotatePage={rotatePage}
             onMirrorPage={mirrorPage}
-            onDuplicatePage={duplicatePage}
+            onDuplicatePage={(i) => void duplicatePage(i)}
             onDeletePage={deletePage}
             onMovePage={movePage}
             onReorderPage={reorderPage}
@@ -2498,7 +2564,7 @@ export default function PdfEditorPage() {
                 disabled={currentIndex <= 0}
               >
                 <ChevronLeft className="size-4" />
-                Prev
+                {t('tools.pdfEditor.prev')}
               </Button>
               <span className="text-sm text-[var(--color-text-tertiary)]">
                 {currentIndex + 1} / {pages.length}
@@ -2509,7 +2575,7 @@ export default function PdfEditorPage() {
                 onClick={() => goTo(currentIndex + 2)}
                 disabled={currentIndex >= pages.length - 1}
               >
-                Next
+                {t('tools.pdfEditor.next')}
                 <ChevronRight className="size-4" />
               </Button>
             </div>
@@ -2588,7 +2654,7 @@ export default function PdfEditorPage() {
 
       {/* Signature modal */}
       {decorDialog === 'table' && <TableDialog onCreate={insertTable} onClose={() => setDecorDialog(null)} />}
-      {decorDialog && decorDialog !== 'table' && <DecorDialog kind={decorDialog} decor={decor} onApply={setDecor} onClose={() => setDecorDialog(null)} />}
+      {decorDialog && decorDialog !== 'table' && <DecorDialog kind={decorDialog} decor={decor} onApply={applyDecor} onClose={() => setDecorDialog(null)} />}
       <SignatureModal
         open={signModalOpen}
         onClose={() => setSignModalOpen(false)}

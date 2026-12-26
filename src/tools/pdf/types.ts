@@ -46,6 +46,8 @@ export interface TextAnnotation extends BaseAnnotation {
   compact?: boolean
   /** Extra spacing between characters (px at scale 1) used to match the original line width */
   letterSpacing?: number
+  /** Clockwise turn around the centre of the box (the page was rotated after the text was placed) */
+  rot?: 0 | 90 | 180 | 270
   suppressionId?: string
 }
 
@@ -61,6 +63,8 @@ export interface ShapeAnnotation extends BaseAnnotation {
   type: 'rect' | 'ellipse' | 'redact' | 'polygon'
   /** Which predefined shape, when type is 'polygon' */
   polygon?: PolygonKind
+  /** Clockwise turn around the centre of the box ('polygon' only) */
+  rot?: 0 | 90 | 180 | 270
   /**
    * The fill is painted underneath the page content (multiply blend), like the background
    * of a frame in the original PDF: the text inside the shape stays visible.
@@ -93,6 +97,8 @@ export interface ImageAnnotation extends BaseAnnotation {
   width: number
   height: number
   dataUrl: string
+  /** Clockwise turn around the centre of the box */
+  rot?: 0 | 90 | 180 | 270
   aspectRatio: number
 }
 

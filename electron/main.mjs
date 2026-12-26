@@ -21,7 +21,7 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'Edavio',
-    icon: path.join(__dirname, '..', 'public', 'icon.png'),
+    icon: path.join(isDev ? path.join(__dirname, '..', 'public') : DIST, 'icon.png'),
     backgroundColor: '#0a0a0a',
     autoHideMenuBar: true,
     show: false,
@@ -42,7 +42,7 @@ function createWindow() {
       cancelId: 0,
       title: 'Edavio',
       message: 'Quitter Edavio ? / Quit Edavio?',
-      detail: 'Des modifications non enregistrées seront perdues. / Unsaved changes will be lost.',
+      detail: 'Vous avez des modifications non enregistrées. / You have unsaved changes.',
     })
     if (choice === 1) event.preventDefault()
   })
@@ -96,7 +96,7 @@ if (!app.requestSingleInstanceLock()) {
     protocol.handle('app', (req) => {
       const rel = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, '') || 'index.html'
       const file = path.normalize(path.join(DIST, rel))
-      if (!file.startsWith(DIST)) return new Response('Forbidden', { status: 403 })
+      if (file !== DIST && !file.startsWith(DIST + path.sep)) return new Response('Forbidden', { status: 403 })
       return net.fetch(pathToFileURL(file).toString())
     })
     // Lets the editors list the fonts installed on this computer (window.queryLocalFonts)

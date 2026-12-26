@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { uniqueName } from '../shared/util'
 import type { Level } from './compressors'
 
 export interface Entry { name: string; data: Uint8Array }
@@ -17,21 +18,39 @@ export async function gunzip(data: Uint8Array): Promise<Uint8Array> {
 
 function octal(n: number, len: number) { return n.toString(8).padStart(len - 1, '0') + '\0' }
 
+function tarHeader(name: string, size: number, type: string): Uint8Array {
+  const h = new Uint8Array(512)
+  const put = (s: string, off: number, max = 100) => h.set(enc.encode(s).slice(0, max), off)
+  put(name, 0)
+  put(octal(0o644, 8), 100); put(octal(0, 8), 108); put(octal(0, 8), 116)
+  put(octal(size, 12), 124); put(octal(Math.floor(Date.now() / 1000), 12), 136)
+  put('        ', 148) // checksum placeholder
+  put(type, 156)
+  put('ustar\0', 257); put('00', 263)
+  let sum = 0
+  for (const b of h) sum += b
+  put(sum.toString(8).padStart(6, '0') + '\0 ', 148)
+  return h
+}
+const padding = (n: number) => new Uint8Array((512 - (n % 512)) % 512)
+
+/** PAX record: "<length> path=<name>\n", where the length counts itself. */
+function paxPath(name: string): Uint8Array {
+  const body = enc.encode(` path=${name}\n`).length
+  let len = body + 1
+  while (String(len).length + body !== len) len = String(len).length + body
+  return enc.encode(`${len} path=${name}\n`)
+}
+
 export function makeTar(entries: Entry[]): Uint8Array {
   const parts: Uint8Array[] = []
   for (const e of entries) {
-    const h = new Uint8Array(512)
-    const put = (s: string, off: number) => h.set(enc.encode(s).slice(0, 100), off)
-    put(e.name.slice(0, 100), 0)
-    put(octal(0o644, 8), 100); put(octal(0, 8), 108); put(octal(0, 8), 116)
-    put(octal(e.data.length, 12), 124); put(octal(Math.floor(Date.now() / 1000), 12), 136)
-    put('        ', 148) // checksum placeholder
-    h[156] = 0x30
-    put('ustar\0', 257); put('00', 263)
-    let sum = 0
-    for (const b of h) sum += b
-    put(sum.toString(8).padStart(6, '0') + '\0 ', 148)
-    parts.push(h, e.data, new Uint8Array((512 - (e.data.length % 512)) % 512))
+    // the classic header only holds 100 bytes of name
+    if (enc.encode(e.name).length > 100 || /[^\x20-\x7e]/.test(e.name)) {
+      const rec = paxPath(e.name)
+      parts.push(tarHeader('PaxHeader', rec.length, 'x'), rec, padding(rec.length))
+    }
+    parts.push(tarHeader(e.name, e.data.length, '0'), e.data, padding(e.data.length))
   }
   parts.push(new Uint8Array(1024))
   const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0))
@@ -42,15 +61,24 @@ export function makeTar(entries: Entry[]): Uint8Array {
 
 export function parseTar(buf: Uint8Array): Entry[] {
   const out: Entry[] = []
+  const str = (h: Uint8Array, a: number, b: number) => dec.decode(h.subarray(a, b)).replace(/\0.*$/s, '')
   let o = 0
+  let longName = ''
   while (o + 512 <= buf.length) {
     const h = buf.subarray(o, o + 512)
     if (h.every((b) => b === 0)) break
-    const name = dec.decode(h.subarray(0, 100)).replace(/\0.*$/, '')
-    const size = parseInt(dec.decode(h.subarray(124, 136)).replace(/\0.*$/, '').trim() || '0', 8)
+    const prefix = str(h, 257, 263) === 'ustar' && h[262] === 0 ? str(h, 345, 500) : ''
+    const name = longName || (prefix ? `${prefix}/` : '') + str(h, 0, 100)
+    const size = parseInt(str(h, 124, 136).trim() || '0', 8)
     const type = String.fromCharCode(h[156] || 0x30)
     o += 512
-    if ((type === '0' || type === '\0') && name) out.push({ name, data: buf.slice(o, o + size) })
+    const data = buf.subarray(o, o + size)
+    if (type === 'L') longName = dec.decode(data).replace(/\0.*$/s, '') // GNU long name
+    else if (type === 'x') longName = dec.decode(data).match(/\d+ path=([^\n]*)\n/)?.[1] ?? '' // PAX
+    else {
+      longName = ''
+      if (type === '0' && name) out.push({ name, data: data.slice() })
+    }
     o += Math.ceil(size / 512) * 512
   }
   return out
@@ -59,7 +87,8 @@ export function parseTar(buf: Uint8Array): Entry[] {
 const LEVEL: Record<Level, number> = { light: 3, balanced: 6, max: 9 }
 
 export async function createArchive(files: File[], kind: 'zip' | 'tar.gz', level: Level): Promise<Blob> {
-  const rel = (f: File) => (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name
+  const used = new Set<string>()
+  const rel = (f: File) => uniqueName(used, (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name)
   if (kind === 'zip') {
     const zip = new JSZip()
     for (const f of files) zip.file(rel(f), f)

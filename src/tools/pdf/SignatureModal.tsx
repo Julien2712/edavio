@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
 import { Check, Eraser, PenTool, Trash2, Type, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -229,7 +230,7 @@ function SignatureModalContent({
           <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
             {t('tools.pdfEditor.signature.title')}
           </h2>
-          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label={i18nCore.t('a11y.close')}>
             <X className="size-4" />
           </Button>
         </div>
@@ -390,7 +391,7 @@ function SignatureModalContent({
                       deleteSaved(url)
                     }}
                     className="absolute -right-1.5 -top-1.5 hidden size-5 items-center justify-center rounded-full bg-red-500 text-white shadow group-hover:flex"
-                    aria-label="Delete"
+                    aria-label={i18nCore.t('a11y.delete')}
                   >
                     <Trash2 className="size-3" />
                   </button>

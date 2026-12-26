@@ -3,9 +3,10 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, FileSpreadsheet, FileText, FileType2, Lock, Presentation, Search, Trash2, Upload, X } from 'lucide-react'
 import { ToolRegistry } from '@/tools'
-import { ROUTES } from '@/components/layout/DropOpen'
 import { cn } from '@/lib/utils'
-import { isProjectFile } from '@/workspace/project'
+import { fmtSize } from '@/tools/shared/util'
+import { formatCombo, getBinding, useBindingVersion } from '@/workspace/shortcuts'
+import { isEditorRoute } from '@/workspace/WorkspaceHost'
 import { useWorkspace } from '@/workspace/WorkspaceContext'
 import { clearRecent, listRecent, openRecent, type RecentItem } from '@/workspace/recent'
 
@@ -27,18 +28,19 @@ const CREATE = [
   { key: 'ppt', icon: Presentation, route: '/presentations/edit', tone: 'bg-orange-100 text-orange-600 dark:bg-orange-500/15 dark:text-orange-300' },
 ] as const
 
-const PICK = '.pdf,.docx,.html,.htm,.md,.markdown,.txt,.xlsx,.xlsm,.xls,.csv,.tsv,.ods,.pptx,.edavio'
+const PICK = '.pdf,.docx,.html,.htm,.md,.markdown,.txt,.rtf,.xlsx,.xlsm,.xls,.csv,.tsv,.ods,.pptx,.edavio'
 
 const extOf = (n: string) => (n.split('.').pop() ?? '').slice(0, 4).toUpperCase()
 const EXT_TONE = (n: string) =>
   /\.pdf$/i.test(n) ? TONE.pdf! : /\.(docx|html?|md|markdown|txt)$/i.test(n) ? TONE.read! : /\.(xlsx|xlsm|xls|csv|tsv|ods)$/i.test(n) ? TONE.compress! : TONE.convert!
-const fmtSize = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(b / 1024))} Ko`)
 
 export default function HomePage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const lang = i18n.resolvedLanguage ?? 'en'
   const tx = t as unknown as (k: string, o?: object) => string
   const navigate = useNavigate()
   const ws = useWorkspace()
+  useBindingVersion()
   const pick = useRef<HTMLInputElement>(null)
 
   // ── recent files
@@ -52,15 +54,14 @@ export default function HomePage() {
   const shownRecent = recent.filter((r) => { const q = rq.trim().toLowerCase(); return !q || r.name.toLowerCase().includes(q) || !!r.text?.includes(q) })
   const reopen = async (r: RecentItem) => {
     const file = await openRecent(r)
-    navigate(r.route, file ? { state: { file } } : undefined)
+    if (!file) { ws.notify(tx('home.recentGone', { name: r.name })); return }
+    if (isEditorRoute(r.route)) void ws.openFile(file)
+    else navigate(r.route, { state: { file } })
   }
 
   // ── open a file from the picker
   const openPicked = (file: File | undefined) => {
-    if (!file) return
-    if (isProjectFile(file)) { void ws.openProjectFile(file); return }
-    const route = ROUTES.find(([re]) => re.test(file.name))?.[1]
-    if (route) navigate(route, { state: { file } })
+    if (file) void ws.openFile(file)
   }
 
   // ── tools grid with section filter
@@ -90,7 +91,7 @@ export default function HomePage() {
           </div>
           <button type="button" onClick={() => window.dispatchEvent(new Event('edavio:palette'))}
             className="flex h-12 w-full items-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 text-left text-sm text-[var(--color-text-tertiary)] shadow-sm transition-colors hover:border-[var(--color-text-tertiary)]">
-            <Search className="size-4" aria-hidden /><span className="flex-1">{tx('home.search')}</span><kbd className="rounded border border-[var(--color-border)] px-1.5 text-[11px]">Ctrl K</kbd>
+            <Search className="size-4" aria-hidden /><span className="flex-1">{tx('home.search')}</span><kbd className="rounded border border-[var(--color-border)] px-1.5 text-[11px]">{formatCombo(getBinding('palette')).join(' ')}</kbd>
           </button>
         </div>
 
@@ -142,7 +143,7 @@ export default function HomePage() {
                 <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold', EXT_TONE(r.name))}>{extOf(r.name)}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-[var(--color-text-primary)]">{r.name}</span>
-                  <span className="block truncate text-xs text-[var(--color-text-tertiary)]">{new Date(r.ts).toLocaleDateString()} · {fmtSize(r.size)}</span>
+                  <span className="block truncate text-xs text-[var(--color-text-tertiary)]">{new Date(r.ts).toLocaleDateString(lang)} · {fmtSize(r.size)}</span>
                 </span>
               </button>
             ))}

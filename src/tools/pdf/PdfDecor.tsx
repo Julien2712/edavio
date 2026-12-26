@@ -27,7 +27,7 @@ export function DecorDialog({ kind, decor, onApply, onClose }: { kind: DecorKind
   const { t } = useTranslation()
   const d = (k: string, o?: Record<string, unknown>) => (t as unknown as (k: string, o?: unknown) => string)(`tools.pdfEditor.decor.${k}`, o)
   const w = decor.watermark
-  const [wm, setWm] = useState({ text: w?.text ?? 'CONFIDENTIEL', size: w?.size ?? 72, opacity: w?.opacity ?? 0.18, angle: w?.angle ?? 45, color: w?.color ?? '#dc2626' })
+  const [wm, setWm] = useState({ text: w?.text ?? t('tools.pdfEditor.stamps.confidential'), size: w?.size ?? 72, opacity: w?.opacity ?? 0.18, angle: w?.angle ?? 45, color: w?.color ?? '#dc2626' })
   const pn = decor.pageNumbers
   const [pnv, setPn] = useState({ pos: pn?.pos ?? 'bottom-center', format: pn?.format ?? '{n} / {total}', start: pn?.start ?? 1, size: pn?.size ?? 10, color: pn?.color ?? '#374151', skipFirst: pn?.skipFirst ?? false })
   const [hf, setHf] = useState({ header: decor.header ?? '', footer: decor.footer ?? '', size: decor.hfSize ?? 10, color: decor.hfColor ?? '#374151' })
@@ -114,7 +114,7 @@ export function TableDialog({ onCreate, onClose }: { onCreate: (o: { rows: numbe
 export function DecorPreview({ decor, pageNo, total, width, height, scale }: { decor: Decor; pageNo: number; total: number; width: number; height: number; scale: number }) {
   const n = pageNo + ((decor.pageNumbers?.start ?? 1) - 1)
   const pn = decor.pageNumbers
-  const label = pn && !(pn.skipFirst && pageNo === 1) ? pn.format.replace('{n}', String(n)).replace('{total}', String(total)) : null
+  const label = pn && !(pn.skipFirst && pageNo === 1) ? pn.format.replaceAll('{n}', String(n)).replaceAll('{total}', String(total + pn.start - 1)) : null
   const pos = (p: string): React.CSSProperties => ({
     position: 'absolute',
     [p.startsWith('top') ? 'top' : 'bottom']: 24 * scale,
@@ -134,17 +134,17 @@ export function DecorPreview({ decor, pageNo, total, width, height, scale }: { d
   )
 }
 
-export const STAMPS: { id: string; text: string; color: string }[] = [
-  { id: 'approved', text: 'APPROUVÉ', color: '#16a34a' },
-  { id: 'rejected', text: 'REFUSÉ', color: '#dc2626' },
-  { id: 'draft', text: 'BROUILLON', color: '#2563eb' },
-  { id: 'confidential', text: 'CONFIDENTIEL', color: '#dc2626' },
-  { id: 'final', text: 'FINAL', color: '#16a34a' },
-  { id: 'copy', text: 'COPIE', color: '#7c3aed' },
-  { id: 'urgent', text: 'URGENT', color: '#ea580c' },
-  { id: 'paid', text: 'PAYÉ', color: '#16a34a' },
-  { id: 'done', text: '✔ FAIT', color: '#16a34a' },
-]
+export const STAMPS = [
+  { id: 'approved', key: 'tools.pdfEditor.stamps.approved', color: '#16a34a' },
+  { id: 'rejected', key: 'tools.pdfEditor.stamps.rejected', color: '#dc2626' },
+  { id: 'draft', key: 'tools.pdfEditor.stamps.draft', color: '#2563eb' },
+  { id: 'confidential', key: 'tools.pdfEditor.stamps.confidential', color: '#dc2626' },
+  { id: 'final', key: 'tools.pdfEditor.stamps.final', color: '#16a34a' },
+  { id: 'copy', key: 'tools.pdfEditor.stamps.copy', color: '#7c3aed' },
+  { id: 'urgent', key: 'tools.pdfEditor.stamps.urgent', color: '#ea580c' },
+  { id: 'paid', key: 'tools.pdfEditor.stamps.paid', color: '#16a34a' },
+  { id: 'done', key: 'tools.pdfEditor.stamps.done', color: '#16a34a' },
+] as const
 
 /** Draws a stamp on a canvas; returns a PNG data URL and its aspect ratio. */
 export function makeStamp(text: string, color: string): { dataUrl: string; ratio: number } {

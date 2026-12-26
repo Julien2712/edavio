@@ -1,7 +1,10 @@
 import type ExcelJS from 'exceljs'
 import { Calc, FErr, canonicalizeFormula, rewriteRefs, type V } from './formula'
 import { DEFAULT_COL_W, DEFAULT_ROW_H, colName, key, newSheet, type Border, type BorderStyle, type Cell, type CellStyle, type CondRule, type Range, type Sheet, type Workbook } from './model'
-import { dateToSerial } from './format'
+import { dateToSerial, parseTyped } from './format'
+import { interpretInput } from './ops'
+import { parseCsv } from '../shared/sheets'
+import { readText } from '../shared/text'
 import JSZip from 'jszip'
 import { buildChartData } from './Charts'
 import { buildChartXml, injectCharts, type ChartPart } from './xlsxCharts'
@@ -44,17 +47,17 @@ function rangeOfAddr(a: string): Range {
   return { r1: Math.min(p.r, q.r), c1: Math.min(p.c, q.c), r2: Math.max(p.r, q.r), c2: Math.max(p.c, q.c) }
 }
 
-function cellText(v: ExcelJS.CellValue): { raw: string; date?: boolean } {
+/** `formula`: resolved by ExcelJS, which translates the formulas Excel shares between filled-down cells. */
+function cellText(v: ExcelJS.CellValue, formula?: string): { raw: string; date?: boolean } {
   if (v === null || v === undefined) return { raw: '' }
   if (typeof v === 'number') return { raw: String(v) }
   if (typeof v === 'boolean') return { raw: v ? 'TRUE' : 'FALSE' }
   if (typeof v === 'string') return { raw: /^[=']|^[-+]?\d+(\.\d+)?$/.test(v) || v.toUpperCase() === 'TRUE' || v.toUpperCase() === 'FALSE' ? "'" + v : v }
   if (v instanceof Date) return { raw: String(dateToSerial(new Date(v.getUTCFullYear(), v.getUTCMonth(), v.getUTCDate(), v.getUTCHours(), v.getUTCMinutes(), v.getUTCSeconds()))), date: true }
   const o = v as unknown as Record<string, unknown>
-  if ('formula' in o && typeof o.formula === 'string') return { raw: '=' + o.formula }
-  if ('sharedFormula' in o) return { raw: o.result !== undefined && o.result !== null ? cellText(o.result as ExcelJS.CellValue).raw : '' }
+  if (('formula' in o || 'sharedFormula' in o) && formula) return { raw: '=' + formula.replace(/_xl(?:fn|ws)\./g, '') }
   if ('richText' in o) return { raw: (o.richText as { text: string }[]).map((t) => t.text).join('') }
-  if ('text' in o && typeof o.text === 'string') return { raw: o.text }
+  if ('text' in o) return cellText(o.text as ExcelJS.CellValue) // hyperlink
   if ('error' in o) return { raw: String(o.error) }
   return { raw: '' }
 }
@@ -72,7 +75,7 @@ export async function importXlsx(buffer: ArrayBuffer, title: string): Promise<Wo
       if (row.hidden) sh.hiddenRows.push(rn - 1)
       row.eachCell({ includeEmpty: true }, (cell, cn) => {
         if (cell.isMerged && cell.master !== cell) return
-        const { raw, date } = cellText(cell.value)
+        const { raw, date } = cellText(cell.value, cell.formula)
         const style: CellStyle = {}
         const f = cell.font
         if (f) {
@@ -130,12 +133,29 @@ export async function importXlsx(buffer: ArrayBuffer, title: string): Promise<Wo
       const base = { id: Math.random().toString(36).slice(2, 8), range, bg, color, bold: rule.style?.font?.bold }
       const a = rule.formulae?.[0]
       const typeMap: Record<string, CondRule['type']> = { greaterThan: 'gt', lessThan: 'lt', equal: 'eq', notEqual: 'neq', between: 'between' }
-      if (rule.type === 'cellIs' && rule.operator && typeMap[rule.operator]) sh.rules.push({ ...base, type: typeMap[rule.operator]!, a: a, b: rule.formulae?.[1] })
+      if (rule.type === 'cellIs' && rule.operator && typeMap[rule.operator]) sh.rules.push({ ...base, type: typeMap[rule.operator]!, a: operandIn(a), b: operandIn(rule.formulae?.[1]) })
       else if (rule.type === 'containsText') sh.rules.push({ ...base, type: 'contains', a: rule.text })
     }
     sheets.push(sh)
   })
   return { title, sheets: sheets.length ? sheets : [newSheet('Feuil1')] }
+}
+
+/** CSV/TSV: encoding detected, numbers and dates read the way they are typed in the app (12,50 – 31/12/2025). */
+async function importCsv(file: File, title: string): Promise<Workbook> {
+  const XLSX = await import('xlsx')
+  const book = parseCsv(await readText(file), /\.tsv$/i.test(file.name))
+  const rows = XLSX.utils.sheet_to_json(book.Sheets[book.SheetNames[0]!]!, { header: 1, raw: true, defval: '' }) as unknown[][]
+  const sh = newSheet(title.replace(/[\\/?*[\]:]|^'+|'+$/g, '').slice(0, 31) || 'Feuil1', Math.max(100, rows.length + 20), Math.max(26, rows.reduce((a, r) => Math.max(a, r.length), 0) + 5))
+  rows.forEach((row, r) => row.forEach((v, c) => {
+    const text = String(v ?? '')
+    if (!text) return
+    // codes such as 00123 and long IDs would lose digits as numbers; 1,234.50 is the English notation
+    const en = /^-?\d{1,3}(,\d{3})+\.\d+$/.test(text)
+    const { raw, fmt } = /^[+-]?0\d|^\d{16,}$/.test(text) || /^=/.test(text) ? { raw: "'" + text, fmt: undefined } : interpretInput(en ? text.replace(/,/g, '') : text)
+    sh.cells[key(r, c)] = fmt ? { v: raw, s: { fmt } } : { v: raw }
+  }))
+  return { title, sheets: [sh] }
 }
 
 export async function importOther(buffer: ArrayBuffer, title: string): Promise<Workbook> {
@@ -144,7 +164,7 @@ export async function importOther(buffer: ArrayBuffer, title: string): Promise<W
   const sheets: Sheet[] = wb.SheetNames.map((name) => {
     const ws = wb.Sheets[name]!
     const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }) as unknown[][]
-    const sh = newSheet(name.slice(0, 31), Math.max(100, aoa.length + 20), Math.max(26, Math.max(0, ...aoa.map((r) => r.length)) + 5))
+    const sh = newSheet(name.slice(0, 31), Math.max(100, aoa.length + 20), Math.max(26, aoa.reduce((a, r) => Math.max(a, r.length), 0) + 5))
     aoa.forEach((row, r) => row.forEach((v, c) => {
       if (v === '' || v === null || v === undefined) return
       let raw: string, fmt: string | undefined
@@ -160,8 +180,9 @@ export async function importOther(buffer: ArrayBuffer, title: string): Promise<W
 }
 
 export async function importSpreadsheet(file: File): Promise<Workbook> {
-  const buffer = await file.arrayBuffer()
   const title = file.name.replace(/\.[^.]+$/, '')
+  if (/\.(csv|tsv)$/i.test(file.name)) return importCsv(file, title)
+  const buffer = await file.arrayBuffer()
   if (/\.xlsx$|\.xlsm$/i.test(file.name)) return importXlsx(buffer, title)
   return importOther(buffer, title)
 }
@@ -170,9 +191,23 @@ export async function importSpreadsheet(file: File): Promise<Workbook> {
 
 const argb = (c: string | undefined) => (c ? 'FF' + c.replace('#', '').toUpperCase() : undefined)
 
-function toExcelFormula(f: string): string {
-  return canonicalizeFormula(f).slice(1)
+/** Functions Excel stores with a prefix because they are newer than the file format. */
+const NEWER = /\b(XLOOKUP|TEXTJOIN|IFS|SWITCH|CONCAT|XOR|IFNA|MAXIFS|MINIFS|ISOWEEKNUM|DAYS|UNICODE)(?=\()/g
+
+/** Formula as Excel stores it: English names, commas, TRUE/FALSE. */
+export function toExcelFormula(f: string): string {
+  return canonicalizeFormula(f).slice(1).replace(/"(?:[^"]|"")*"|'(?:[^']|'')*'|[^"']+/g, (part) => (/^["']/.test(part) ? part
+    : part.replace(/;/g, ',').replace(/(?<![\p{L}\p{N}_.!])VRAI(?![\p{L}\p{N}_.!(])/giu, 'TRUE').replace(/(?<![\p{L}\p{N}_.!])FAUX(?![\p{L}\p{N}_.!(])/giu, 'FALSE').replace(NEWER, '_xlfn.$1')))
 }
+
+/** Operand of a conditional format, as a formula: 10,5 → 10.5, oui → "oui". */
+function operandOut(v: string | undefined): string {
+  const s = (v ?? '').trim()
+  if (s[0] === '=') return toExcelFormula(s)
+  const t = parseTyped(s)
+  return t ? String(t.num) : `"${s.replace(/"/g, '""')}"`
+}
+const operandIn = (v: string | undefined) => { const s = v === undefined ? undefined : String(v); return s && /^".*"$/s.test(s) ? s.slice(1, -1).replace(/""/g, '"') : s && !/^-?[\d.]+$/.test(s) ? '=' + s : s }
 
 export async function exportXlsx(wb: Workbook): Promise<Blob> {
   const ExcelJS = (await import('exceljs')).default
@@ -220,7 +255,7 @@ export async function exportXlsx(wb: Workbook): Promise<Blob> {
       const style = { fill: rule.bg ? ({ type: 'pattern', pattern: 'solid', bgColor: { argb: argb(rule.bg)! }, fgColor: { argb: argb(rule.bg)! } } as ExcelJS.FillPattern) : undefined, font: { color: rule.color ? { argb: argb(rule.color)! } : undefined, bold: rule.bold } }
       const ops: Partial<Record<CondRule['type'], ExcelJS.CellIsRuleType['operator'] | string>> = { gt: 'greaterThan', lt: 'lessThan', eq: 'equal', neq: 'notEqual' as ExcelJS.CellIsRuleType['operator'], between: 'between' }
       const op = ops[rule.type]
-      if (op) ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'cellIs', operator: op as ExcelJS.CellIsRuleType['operator'], formulae: rule.type === 'between' ? [rule.a ?? '0', rule.b ?? '0'] : [rule.a ?? '0'], style, priority: 1 } as ExcelJS.CellIsRuleType] })
+      if (op) ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'cellIs', operator: op as ExcelJS.CellIsRuleType['operator'], formulae: rule.type === 'between' ? [operandOut(rule.a), operandOut(rule.b)] : [operandOut(rule.a)], style, priority: 1 } as ExcelJS.CellIsRuleType] })
       else if (rule.type === 'blank') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'containsBlanks', style, priority: 1 } as unknown as ExcelJS.ConditionalFormattingRule] })
       else if (rule.type === 'dup') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'expression', formulae: [`COUNTIF($${colName(rule.range.c1)}$${rule.range.r1 + 1}:$${colName(rule.range.c2)}$${rule.range.r2 + 1},${colName(rule.range.c1)}${rule.range.r1 + 1})>1`], style, priority: 1 } as unknown as ExcelJS.ConditionalFormattingRule] })
       else if (rule.type === 'scale') ws.addConditionalFormatting({ ref: ref(rule.range), rules: [{ type: 'colorScale', cfvo: [{ type: 'min' }, { type: 'max' }], color: [{ argb: 'FFFFFFFF' }, { argb: argb(rule.bg ?? '#22c55e')! }], priority: 1 } as unknown as ExcelJS.ConditionalFormattingRule] })

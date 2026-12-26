@@ -4,8 +4,10 @@ const W = 595.28, H = 841.89, M = 56
 type Align = 'left' | 'center' | 'right' | 'justify'
 interface Run { text: string; bold?: boolean; italic?: boolean; mono?: boolean; size: number; color: [number, number, number]; underline?: boolean }
 
-const NON_LATIN_RE = new RegExp('[^\\x09\\x20-\\x7e\\xa1-\\xff]', 'g')
-const clean = (s: string) => s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[–—]/g, '-').replace(/€/g, 'EUR').replace(/\u00a0/g, ' ').replace(NON_LATIN_RE, '?')
+/** What the built-in PDF fonts can draw (Windows-1252). */
+const DRAWABLE = /[\n\x20-\x7e\xa1-\xff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/
+const clean = (s: string) => [...s.replace(/\r/g, '').replace(/\t/g, '    ').replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/[\u200b\u00ad\ufeff]/g, '')]
+  .map((ch) => (DRAWABLE.test(ch) ? ch : ([...ch.normalize('NFD')].find((x) => DRAWABLE.test(x)) ?? '?'))).join('')
 const parseColor = (c: string | null | undefined): [number, number, number] | null => {
   const m = c?.match(/#([0-9a-f]{6})/i) ?? null
   if (m) { const n = parseInt(m[1]!, 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] }
@@ -31,28 +33,31 @@ export async function htmlToPdf(html: string, title: string): Promise<Blob> {
     let x = 0
     for (const run of runs) {
       const f = pick(run)
-      for (const part of clean(run.text).split(/(\s+)/)) {
+      for (const part of clean(run.text).split(/(\n| +)/)) {
         if (!part) continue
-        if (part === '\n' || /\n/.test(part)) { lines.push([]); x = 0; continue }
+        if (part === '\n') { lines.push([]); x = 0; continue }
         const w = f.widthOfTextAtSize(part, run.size)
         const cur = lines[lines.length - 1]!
-        if (/^\s+$/.test(part)) { if (cur.length) { cur.push({ text: ' ', run, w }); x += w } continue }
-        if (x + w > width && cur.length) { while (cur.length && cur[cur.length - 1]!.text === ' ') { x -= cur.pop()!.w } lines.push([]); x = 0 }
+        if (/^ +$/.test(part)) { if (cur.length || run.mono) { cur.push({ text: part, run, w }); x += w } continue }
+        if (x + w > width && cur.length) { while (cur.length && !cur[cur.length - 1]!.text.trim()) { x -= cur.pop()!.w } lines.push([]); x = 0 }
         lines[lines.length - 1]!.push({ text: part, run, w }); x += w
       }
     }
-    return lines.filter((l) => l.length)
+    while (lines.length && !lines[lines.length - 1]!.length) lines.pop()
+    return lines
   }
+  /** an empty line (double line break) still takes its height */
+  const sizeOf = (line: Word[]) => Math.max(...line.map((w) => w.run.size), line.length ? 0 : 11)
   const drawLines = (lines: Word[][], x0: number, width: number, align: Align, boxed = false) => {
     for (const line of lines) {
-      const size = Math.max(...line.map((w) => w.run.size)), lh = size * 1.35
+      const size = sizeOf(line), lh = size * 1.35
       ensure(lh)
       const tw = line.reduce((a, w) => a + w.w, 0)
       let x = x0 + (align === 'center' ? (width - tw) / 2 : align === 'right' ? width - tw : 0)
       if (boxed) page.drawRectangle({ x: x0 - 4, y: y - lh + size * 0.3, width: width + 8, height: lh, color: rgb(0.95, 0.95, 0.96) })
       for (const w of line) {
         page.drawText(w.text, { x, y: y - size, size: w.run.size, font: pick(w.run), color: rgb(...w.run.color) })
-        if (w.run.underline && w.text !== ' ') page.drawLine({ start: { x, y: y - size - 1.5 }, end: { x: x + w.w, y: y - size - 1.5 }, thickness: 0.6, color: rgb(...w.run.color) })
+        if (w.run.underline && w.text.trim()) page.drawLine({ start: { x, y: y - size - 1.5 }, end: { x: x + w.w, y: y - size - 1.5 }, thickness: 0.6, color: rgb(...w.run.color) })
         x += w.w
       }
       y -= lh
@@ -134,7 +139,7 @@ export async function htmlToPdf(html: string, title: string): Promise<Blob> {
         const cells = [...tr.children] as HTMLElement[]
         const cw = width / Math.max(1, cells.length)
         const laid = cells.map((c) => { const runs: Run[] = []; inline(c, { ...st, size: 10, bold: c.tagName.toLowerCase() === 'th' }, runs); return layout(runs, cw - 8) })
-        const rh = Math.max(...laid.map((l) => l.reduce((a, ln) => a + Math.max(...ln.map((w) => w.run.size)) * 1.35, 0)), 14) + 6
+        const rh = Math.max(...laid.map((l) => l.reduce((a, ln) => a + sizeOf(ln) * 1.35, 0)), 14) + 6
         ensure(rh)
         const top = y
         cells.forEach((_, i) => {
@@ -154,7 +159,7 @@ export async function htmlToPdf(html: string, title: string): Promise<Blob> {
     if (tag === 'pre') { const runs: Run[] = []; inline(el, { ...st, mono: true, size: 9.5, text: '' }, runs); const t = el.textContent ?? ''; drawLines(layout([{ ...st, mono: true, size: 9.5, text: t }], width - 8).map((l) => l), x + 4, width - 8, 'left', true); y -= 6; return }
     // paragraph-like container: images/lists/tables nested inside are handled as blocks, text as flowing runs
     const hasBlocks = [...el.children].some((c) => ['p', 'div', 'ul', 'ol', 'table', 'img', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre', 'hr'].includes(c.tagName.toLowerCase()))
-    if (hasBlocks && ['div', 'body', 'section', 'article'].includes(tag)) { for (const c of el.childNodes) { if (c.nodeType === 1) await block(c as Element, x, width, st); else if (c.textContent?.trim()) { const r: Run[] = []; inline(c, st, r); drawLines(layout(r, width), x, width, 'left'); y -= 4 } } return }
+    if (hasBlocks && ['div', 'body', 'section', 'article', 'main', 'header', 'footer', 'figure', 'aside', 'center'].includes(tag)) { for (const c of el.childNodes) { if (c.nodeType === 1) await block(c as Element, x, width, st); else if (c.textContent?.trim()) { const r: Run[] = []; inline(c, st, r); drawLines(layout(r, width), x, width, 'left'); y -= 4 } } return }
     const runs: Run[] = []; inline(el, st, runs)
     const imgs = [...el.querySelectorAll('img')]
     if (runs.some((r) => r.text.trim())) { drawLines(layout(runs, width), x, width, alignOf(h)); y -= 6 } else if (!imgs.length) y -= st.size * 0.8

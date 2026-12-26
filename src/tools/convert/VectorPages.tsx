@@ -40,7 +40,7 @@ function flatten(layers: Layer[] | undefined, path = ''): { name: string; canvas
 export function PsdConverterPage() {
   const c = useC()
   return (
-    <BatchTool toolId="psd-converter" formats={['PSD', 'PSB']} re={/\.psd$/i} hint={c('psdHint')}
+    <BatchTool toolId="psd-converter" formats={['PSD', 'PSB']} re={/\.ps[db]$/i} hint={c('psdHint')}
       outputs={[{ id: 'png', label: 'PNG' }, { id: 'jpg', label: 'JPG' }, { id: 'pdf', label: 'PDF' }, { id: 'layers', label: c('psdLayers') }]}
       run={async (file, out, progress) => {
         const psd = readPsd(await file.arrayBuffer(), { skipThumbnail: true, skipLayerImageData: out !== 'layers' })

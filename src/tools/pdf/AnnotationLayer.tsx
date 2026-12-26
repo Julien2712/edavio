@@ -1,6 +1,7 @@
 import { polygonPoints } from './shapeGeometry'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { boxRot, growBox, spinBox, type Turn } from './annGeometry'
 import type { PDFPageProxy } from 'pdfjs-dist'
 import { Util } from 'pdfjs-dist'
 import { Copy, Pencil, Trash2 } from 'lucide-react'
@@ -42,6 +43,7 @@ type DragState =
       corner: HandleCorner
       startPt: Point
       orig: { x: number; y: number; width: number; height: number }
+      rot: Turn
     }
   | { kind: 'resize-line'; annId: string; end: LineEnd }
 
@@ -144,7 +146,7 @@ function getBoxBounds(ann: Annotation): { x: number; y: number; width: number; h
     case 'redact':
     case 'image':
     case 'sign':
-      return { x: ann.x, y: ann.y, width: ann.width, height: ann.height }
+      return spinBox(ann, boxRot(ann))
   }
 }
 
@@ -405,6 +407,8 @@ export function AnnotationLayer({
       tc.items.forEach((raw, idx) => {
         if (!('str' in raw) || !raw.str.trim()) return
         const tx = Util.transform(vp1.transform, raw.transform)
+        // Slanted or vertical text cannot be replaced by an upright box
+        if (tx[0] <= 0 || Math.abs(tx[1]) > Math.abs(tx[0]) * 0.05) return
         // Exact size: no rounding, otherwise the replacement text drifts from the original
         const fontSize = Math.max(1, Math.hypot(tx[2], tx[3]))
         const w = Math.max(10, raw.width)
@@ -698,7 +702,7 @@ export function AnnotationLayer({
         if (drag.corner.includes('w')) nx = x + width - nw
         if (drag.corner.includes('n')) ny = y + height - nh
       }
-      onUpdateAnnotation(drag.annId, { x: nx, y: ny, width: nw, height: nh }, false)
+      onUpdateAnnotation(drag.annId, spinBox({ x: nx, y: ny, width: nw, height: nh }, drag.rot), false)
     } else if (drag.kind === 'resize-line') {
       if (drag.end === 'start') {
         onUpdateAnnotation(drag.annId, { x1: pt.x, y1: pt.y }, false)
@@ -795,7 +799,7 @@ export function AnnotationLayer({
 
   const startResizeBox = (
     e: React.PointerEvent,
-    ann: { id: string; x: number; y: number; width: number; height: number },
+    ann: Exclude<Annotation, PathAnnotation | LineAnnotation>,
     corner: HandleCorner,
   ) => {
     e.stopPropagation()
@@ -806,7 +810,8 @@ export function AnnotationLayer({
       annId: ann.id,
       corner,
       startPt: pt,
-      orig: { x: ann.x, y: ann.y, width: ann.width, height: ann.height },
+      orig: spinBox(ann, boxRot(ann)),
+      rot: boxRot(ann),
     })
   }
 
@@ -1206,6 +1211,7 @@ export function AnnotationLayer({
                 stroke={ann.strokeWidth > 0 ? ann.color : 'none'}
                 strokeWidth={ann.strokeWidth}
                 strokeLinejoin="round"
+                transform={ann.rot ? `rotate(${ann.rot} ${ann.x + ann.width / 2} ${ann.y + ann.height / 2})` : undefined}
                 opacity={ann.opacity}
                 style={{
                   pointerEvents: tool === 'select' ? 'all' : 'none',
@@ -1286,6 +1292,7 @@ export function AnnotationLayer({
                 top: `${ann.y * scale}px`,
                 width: `${ann.width * scale}px`,
                 height: `${ann.height * scale}px`,
+                transform: ann.rot ? `rotate(${ann.rot}deg)` : undefined,
               }}
             >
               <img
@@ -1353,6 +1360,7 @@ export function AnnotationLayer({
                 top: `${ann.y * scale}px`,
                 width: `${ann.width * scale}px`,
                 minHeight: `${ann.height * scale}px`,
+                transform: ann.rot ? `rotate(${ann.rot}deg)` : undefined,
                 backgroundColor:
                   ann.backgroundColor ?? (isEditing ? 'rgba(59, 130, 246, 0.06)' : 'transparent'),
                 padding: `${pad * scale}px`,
@@ -1389,6 +1397,7 @@ export function AnnotationLayer({
                       )
                       if (widest + 4 > ann.width) patch.width = widest + 4
                     }
+                    if (ann.rot) Object.assign(patch, growBox(ann, patch.width ?? ann.width, patch.height ?? ann.height))
                     onUpdateAnnotation(ann.id, patch, false)
                   }}
                   onDone={() => {
@@ -1466,23 +1475,23 @@ export function AnnotationLayer({
             selectedAnn.type === 'sign') &&
             (
               [
-                { corner: 'nw', x: selectedAnn.x, y: selectedAnn.y, cursor: 'nwse-resize' },
+                { corner: 'nw', x: selectedBounds.x, y: selectedBounds.y, cursor: 'nwse-resize' },
                 {
                   corner: 'ne',
-                  x: selectedAnn.x + selectedAnn.width,
-                  y: selectedAnn.y,
+                  x: selectedBounds.x + selectedBounds.width,
+                  y: selectedBounds.y,
                   cursor: 'nesw-resize',
                 },
                 {
                   corner: 'sw',
-                  x: selectedAnn.x,
-                  y: selectedAnn.y + selectedAnn.height,
+                  x: selectedBounds.x,
+                  y: selectedBounds.y + selectedBounds.height,
                   cursor: 'nesw-resize',
                 },
                 {
                   corner: 'se',
-                  x: selectedAnn.x + selectedAnn.width,
-                  y: selectedAnn.y + selectedAnn.height,
+                  x: selectedBounds.x + selectedBounds.width,
+                  y: selectedBounds.y + selectedBounds.height,
                   cursor: 'nwse-resize',
                 },
               ] as const

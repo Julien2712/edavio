@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import * as XLSX from 'xlsx'
 import { PDFDocument } from 'pdf-lib'
 import { BatchTool, type OutFile } from '../planned/BatchTool'
-import { baseName, canvasBlob, decodeImage, loadPdfJs } from '../shared/util'
+import { ToolError, baseName, canvasBlob, decodeImage, loadPdfJs } from '../shared/util'
+import { readText } from '../shared/text'
+import { readWorkbook } from '../shared/sheets'
 import { htmlToPdf } from './htmlToPdf'
 import { runFfmpeg } from '../shared/ffmpeg'
 import avifWasm from '@jsquash/avif/codec/enc/avif_enc.wasm?url'
@@ -114,6 +116,7 @@ export function PdfImagesPage() {
         const want = new Set<number>()
         if (range.trim()) for (const part of range.split(',')) { const [a, b] = part.trim().split('-').map(Number); for (let p = a!; p <= (b || a!); p++) if (p >= 1 && p <= doc.numPages) want.add(p) }
         else for (let p = 1; p <= doc.numPages; p++) want.add(p)
+        if (!want.size) throw new ToolError(c('noSuchPage'))
         const outs: OutFile[] = []
         let n = 0
         for (const p of [...want].sort((a, b) => a - b)) {
@@ -150,10 +153,10 @@ export function SpreadsheetConverterPage() {
         const isJson = /\.json$/i.test(file.name)
         let book: XLSX.WorkBook
         if (isJson) {
-          const data = JSON.parse(await file.text())
+          const data = JSON.parse(await readText(file))
           book = XLSX.utils.book_new()
           XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(Array.isArray(data) ? data : [data]), 'Sheet1')
-        } else book = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true })
+        } else book = await readWorkbook(file, out === 'xlsx' || out === 'ods')
         const mk = (data: BlobPart, type: string, ext: string, suffix = '') => ({ name: `${baseName(file.name)}${suffix}.${ext}`, blob: new Blob([data], { type }) })
         if (out === 'xlsx' || out === 'ods') {
           const buf = XLSX.write(book, { type: 'array', bookType: out }) as ArrayBuffer
@@ -252,12 +255,14 @@ export function MediaConverterPage() {
         </div>
       )}
       run={async (file, out, progress) => {
-        const vf = (h: number) => (h ? ['-vf', `scale=-2:${h}`] : [])
+        // never enlarges; H.264 and VP8 need even dimensions
+        const scale = (h: number) => (h ? `scale=-2:'trunc(min(ih,${h})/2)*2'` : 'scale=trunc(iw/2)*2:trunc(ih/2)*2')
+        const vf = (h: number) => ['-vf', scale(h)]
         const a = `${abr}k`
         const args: Record<string, string[]> = {
           mp4: [...vf(height), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'],
           webm: [...vf(height), '-c:v', 'libvpx', '-b:v', '0', '-crf', String(crf + 4), '-deadline', 'realtime', '-cpu-used', '5', '-c:a', 'libvorbis', '-b:a', '128k'],
-          gif: [...(start ? ['-ss', String(start)] : []), ...(dur ? ['-t', String(dur)] : []), '-vf', `fps=${fps},scale=-2:${height || 360}:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0', '-an'],
+          gif: [...(start ? ['-ss', String(start)] : []), ...(dur ? ['-t', String(dur)] : []), '-vf', `fps=${fps},${scale(height || 360)}:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4`, '-loop', '0', '-an'],
           mp3: ['-vn', '-c:a', 'libmp3lame', '-b:a', a],
           m4a: ['-vn', '-c:a', 'aac', '-b:a', a],
           ogg: ['-vn', '-c:a', 'libvorbis', '-b:a', a],

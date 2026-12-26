@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
 import { Download, FolderOpen, Loader2, Package, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PlannedTool } from '../planned/PlannedTool'
+import { fmtSize } from '../shared/util'
 import type { Level } from './compressors'
 import { createArchive, extractArchive, type Entry } from './archives'
 
-const fmt = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(2)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`)
+const fmt = fmtSize
 function save(blob: Blob, name: string) {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
@@ -62,8 +64,8 @@ export default function ArchivePage() {
         <p className="text-sm font-medium text-[var(--color-text-primary)]">{mode === 'create' ? c('dropCreate') : c('dropExtract')}</p>
         <p className="text-xs text-[var(--color-text-tertiary)]">{c('hint')}</p>
       </div>
-      <input ref={input} aria-label="Select files" type="file" multiple={mode === 'create'} accept={mode === 'extract' ? '.zip,.tar,.gz,.tgz,.7z,.rar' : undefined} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = '' }} />
-      <input ref={dirInput} aria-label="Select a folder" type="file" className="sr-only" tabIndex={-1} {...({ webkitdirectory: '' } as object)} onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = '' }} />
+      <input ref={input} aria-label={i18nCore.t('a11y.selectFiles')} type="file" multiple={mode === 'create'} accept={mode === 'extract' ? '.zip,.tar,.gz,.tgz,.7z,.rar' : undefined} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = '' }} />
+      <input ref={dirInput} aria-label={i18nCore.t('a11y.selectFolder')} type="file" className="sr-only" tabIndex={-1} {...({ webkitdirectory: '' } as object)} onChange={(e) => { if (e.target.files) void add(e.target.files); e.target.value = '' }} />
       {mode === 'create' && <Button variant="secondary" size="sm" className="mt-3 gap-1.5" onClick={() => dirInput.current?.click()}><FolderOpen className="size-4" />{c('addFolder')}</Button>}
 
       {mode === 'create' && files.length > 0 && (

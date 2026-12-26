@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Download, Loader2, Trash2, Upload, FileIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from './PlannedTool'
-import { fmtSize, saveBlob, zipFiles } from '../shared/util'
+import { ToolError, fmtSize, saveBlob, zipFiles } from '../shared/util'
 import { cn } from '@/lib/utils'
 
 export interface OutFile { name: string; blob: Blob }
@@ -36,6 +37,9 @@ export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, optio
   const offered = outputFor && items.length ? outputs.filter((o) => items.some((i) => outputFor(i.file).includes(o.id))) : outputs
   const current = offered.some((o) => o.id === out) ? out : offered[0]?.id ?? out
 
+  // the format or a setting changed: files already converted go through again
+  const redo = () => { if (!running) setItems((cur) => cur.map((i) => ({ id: i.id, file: i.file, status: 'wait', progress: 0 }))) }
+
   const go = async () => {
     setRunning(true)
     const queue = items.filter((i) => i.status !== 'done')
@@ -44,8 +48,11 @@ export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, optio
         const cur = it
         if (outputFor && !outputFor(cur.file).includes(current)) { patch(cur.id, { status: 'error', error: c('notSupported') }); continue }
         patch(cur.id, { status: 'busy', progress: 0, error: undefined })
-        try { patch(cur.id, { status: 'done', progress: 1, outs: await run(cur.file, current, (p) => patch(cur.id, { progress: p })) }) }
-        catch (e) { console.error(e); patch(cur.id, { status: 'error', error: c('error') }) }
+        try {
+          const outs = await run(cur.file, current, (p) => patch(cur.id, { progress: p }))
+          if (!outs.length) throw new Error('nothing produced')
+          patch(cur.id, { status: 'done', progress: 1, outs })
+        } catch (e) { console.error(e); patch(cur.id, { status: 'error', error: e instanceof ToolError ? e.message : c('error') }) }
       }
     }
     await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, queue.length)) }, work))
@@ -63,7 +70,7 @@ export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, optio
         <p className="text-sm font-medium text-[var(--color-text-primary)]">{c('drop')}</p>
         <p className="text-xs text-[var(--color-text-tertiary)]">{hint}</p>
       </div>
-      <input ref={input} aria-label="Select files" type="file" multiple accept={formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
+      <input ref={input} aria-label={i18nCore.t('a11y.selectFiles')} type="file" multiple accept={formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
 
       <div className="mt-6 rounded-xl border border-[var(--color-border)] p-5">
         <h2 className="mb-3 text-xs font-medium uppercase tracking-widest text-[var(--color-text-tertiary)]">{c('convertTo')}</h2>
@@ -73,13 +80,13 @@ export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, optio
               {g && <p className="mb-1.5 text-xs text-[var(--color-text-tertiary)]">{g}</p>}
               <div className="flex flex-wrap gap-1.5">
                 {offered.filter((o) => (o.group ?? '') === g).map((o) => (
-                  <button key={o.id} type="button" onClick={() => { setOut(o.id); if (!running) setItems((cur) => cur.map((i) => (i.status === 'busy' ? i : { id: i.id, file: i.file, status: 'wait', progress: 0 }))) }} className={cn('rounded-lg border px-3 py-1.5 text-sm', current === o.id ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]' : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]')}>{o.label}</button>
+                  <button key={o.id} type="button" onClick={() => { setOut(o.id); redo() }} className={cn('rounded-lg border px-3 py-1.5 text-sm', current === o.id ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]' : 'border-[var(--color-border)] text-[var(--color-text-secondary)] hover:border-[var(--color-accent)]')}>{o.label}</button>
                 ))}
               </div>
             </div>
           ))}
         </div>
-        {options && <div className="mt-4">{options(current)}</div>}
+        {options && <div className="mt-4" onChange={redo} onClick={(e) => { if ((e.target as HTMLElement).closest('button')) redo() }}>{options(current)}</div>}
       </div>
 
       {items.length > 0 && (
@@ -96,7 +103,7 @@ export function BatchTool({ toolId, formats, re, hint, outputs, outputFor, optio
               </div>
               {i.status === 'busy' && <Loader2 className="size-4 animate-spin text-[var(--color-accent)]" />}
               {i.status === 'done' && i.outs && (<><CheckCircle2 className="size-4 text-emerald-600" /><Button size="xs" variant="secondary" onClick={async () => (i.outs!.length === 1 ? saveBlob(i.outs![0]!.blob, i.outs![0]!.name) : saveBlob(await zipFiles(i.outs!), `${i.file.name.replace(/\.[^.]+$/, '')}.zip`))}><Download className="size-3.5" />{c('download')}</Button></>)}
-              {!running && <button type="button" aria-label="remove" onClick={() => setItems((cur) => cur.filter((x) => x.id !== i.id))} className="rounded p-1 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"><Trash2 className="size-4" /></button>}
+              {!running && <button type="button" aria-label={i18nCore.t('a11y.remove')} onClick={() => setItems((cur) => cur.filter((x) => x.id !== i.id))} className="rounded p-1 text-[var(--color-text-tertiary)] hover:text-[var(--color-text-primary)]"><Trash2 className="size-4" /></button>}
             </li>
           ))}
         </ul>

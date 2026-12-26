@@ -24,12 +24,21 @@ function textRuns(el: ShapeEl): PptxGenJS.TextProps[] {
       lineSpacingMultiple: p.lineSpacing ? p.lineSpacing / 1.2 : undefined,
       bullet: p.bullet === 'bullet' ? true : p.bullet === 'number' ? { type: 'number' } : undefined,
     }
-    const runs = p.runs.length ? p.runs : [{ text: '' }]
+    // Shift+Enter: a line break inside the paragraph, not a new paragraph (which would get its own bullet)
+    const pieces = p.runs.flatMap((r) => r.text.split('\n').map((text, k) => ({ ...r, text, br: k > 0 })))
+    const runs: (Para['runs'][number] & { br: boolean })[] = []
+    let br = false
+    for (const r of pieces) {
+      if (r.br) { if (br) runs.push({ ...r, text: ' ', br: true }); br = true } // two breaks in a row: an empty line
+      if (!r.text) continue
+      runs.push({ ...r, br })
+      br = false
+    }
+    if (!runs.length) runs.push({ ...p.runs[0], text: '', br: false })
     runs.forEach((r, ri) => {
       const lastR = ri === runs.length - 1
-      const isBr = r.text === '\n'
       out.push({
-        text: isBr ? '' : r.text,
+        text: r.text,
         options: {
           ...(ri === 0 ? popts : { align: p.align }),
           bold: r.bold,
@@ -40,7 +49,8 @@ function textRuns(el: ShapeEl): PptxGenJS.TextProps[] {
           fontSize: r.size ?? el.base.size,
           fontFace: r.font ?? el.base.font,
           highlight: hex(r.highlight),
-          breakLine: isBr || (lastR && !lastP),
+          softBreakBefore: r.br || undefined,
+          breakLine: lastR && !lastP,
         },
       })
     })
@@ -120,8 +130,7 @@ export async function exportPptx(deck: Deck): Promise<Blob> {
     if (s.notes) slide.addNotes(s.notes)
   }
   const out = (await pres.write({ outputType: 'blob' })) as Blob
-  if (!deck.slides.some((sl) => sl.transition && (sl.transition.type !== 'none' || sl.transition.after != null))) return out
-  return addTransitions(out, deck)
+  return finish(out, deck)
 }
 
 /** PowerPoint transition element for one of our transitions. */
@@ -147,15 +156,28 @@ function transitionXml(t: NonNullable<Deck['slides'][number]['transition']>): st
   return `<p:transition spd="${spd}"${adv}>${body[t.type] ?? ''}</p:transition>`
 }
 
-/** pptxgenjs has no transition support: inject <p:transition> into each slide XML. */
-async function addTransitions(blob: Blob, deck: Deck): Promise<Blob> {
+/** pptxgenjs repeats the paragraph properties before every run; PowerPoint only accepts them once, first in the paragraph. */
+export const singleParagraphProps = (xml: string) =>
+  xml.replace(/<a:p>[\s\S]*?<\/a:p>/g, (para) => {
+    let first = true
+    return para.replace(/<a:pPr\b[^>]*\/>|<a:pPr\b[^>]*>[\s\S]*?<\/a:pPr>/g, (m, at: number) => {
+      const keep = first && at === '<a:p>'.length
+      first = false
+      return keep ? m : ''
+    })
+  })
+
+/** Repairs the slides and adds the transitions, which pptxgenjs does not support. */
+async function finish(blob: Blob, deck: Deck): Promise<Blob> {
   const zip = await JSZip.loadAsync(await blob.arrayBuffer())
   for (let i = 0; i < deck.slides.length; i++) {
-    const t = deck.slides[i]!.transition
-    if (!t || (t.type === 'none' && t.after == null)) continue
     const path = `ppt/slides/slide${i + 1}.xml`
-    const xml = await zip.file(path)?.async('string')
-    if (!xml || xml.includes('<p:transition')) continue
+    const raw = await zip.file(path)?.async('string')
+    if (!raw) continue
+    const xml = singleParagraphProps(raw)
+    zip.file(path, xml)
+    const t = deck.slides[i]!.transition
+    if (!t || (t.type === 'none' && t.after == null) || xml.includes('<p:transition')) continue
     // schema order: cSld, clrMapOvr, transition, timing
     const withTr = /<\/p:clrMapOvr>/.test(xml) ? xml.replace('</p:clrMapOvr>', `</p:clrMapOvr>${transitionXml(t)}`) : xml.replace('</p:sld>', `${transitionXml(t)}</p:sld>`)
     zip.file(path, withTr)

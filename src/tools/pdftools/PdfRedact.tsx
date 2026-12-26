@@ -1,18 +1,86 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PDFDocument, rgb } from 'pdf-lib'
+import { PDFDocument, PDFName, degrees, rgb } from 'pdf-lib'
 import { Download, Loader2, Search, SquareCheck, SquareX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
 import { baseName, loadPdfJs, saveBlob } from '../shared/util'
-import { stripSuppressedTextFromPdf, type TextSuppression } from '../pdf/pdfTextRemover'
+import { editablePdfBytes, isPasswordError } from '../shared/pdfCrypto'
+import { pruneUnreachable, stripSuppressedTextFromPdf, type TextSuppression } from '../pdf/pdfTextRemover'
 import { DropZone, FileList, Panel } from './ui'
 
-interface Match extends TextSuppression { text: string; page: number }
+type PdfDoc = Awaited<ReturnType<Awaited<ReturnType<typeof loadPdfJs>>['getDocument']>['promise']>
+
+/** A run of text of the page, with its direction (radians) */
+interface Run extends TextSuppression { angle: number }
+interface Match { sure: boolean; id: string; page: number; text: string; runs: Run[] }
+
+interface Hit { runs: Run[]; sure: boolean }
+
+/**
+ * Every occurrence of the terms on a page. A word is often cut into several runs, so the search is done on whole lines.
+ * Spaces are ignored, because spaced-out letters read as "D u p o n t"; a match that only exists thanks to that
+ * ("du pont") is reported with `sure: false`.
+ */
+async function findOnPage(doc: PdfDoc, index: number, terms: string[], caseSensitive: boolean): Promise<Hit[]> {
+  const { items } = await (await doc.getPage(index + 1)).getTextContent()
+  const fold = (s: string) => (caseSensitive ? s : [...s].map((ch) => (ch.toLowerCase().length === ch.length ? ch.toLowerCase() : ch)).join(''))
+  let text = ''
+  const owner: number[] = [] // run each character comes from, -1 for the spaces added here
+  const runs = new Map<number, Run>()
+  items.forEach((raw, i) => {
+    if (!('str' in raw)) return
+    for (let k = 0; k < raw.str.length; k++) owner.push(raw.str.trim() ? i : -1)
+    text += raw.str
+    if (raw.str.trim()) {
+      const [, , c, d, x, y] = raw.transform as number[]
+      runs.set(i, {
+        kind: 'text', id: `${index}-${i}`, originalPageIndex: index, pdfX: x!, pdfMaxX: x! + raw.width, pdfY: y!,
+        pdfFontSize: Math.max(1, Math.hypot(c!, d!)), angle: Math.atan2(raw.transform[1], raw.transform[0]),
+      })
+    }
+    if (raw.hasEOL) { text += ' '; owner.push(-1) }
+  })
+  const folded = fold(text)
+  const kept: number[] = [] // position in the text of each character that is not a space
+  for (let i = 0; i < folded.length; i++) if (!/\s/.test(folded[i]!)) kept.push(i)
+  const hay = kept.map((i) => folded[i]).join('')
+  const out: Hit[] = []
+  for (const term of terms) {
+    const needle = fold(term).replace(/\s+/g, '')
+    if (!needle) continue
+    for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + needle.length)) {
+      const from = kept[at]!, to = kept[at + needle.length - 1]! + 1
+      const seen = folded.slice(from, to)
+      const sure = seen.replace(/\s+/g, ' ') === fold(term).replace(/\s+/g, ' ') || /^\S(\s+\S)+$/.test(seen)
+      const ids = new Set(owner.slice(from, to).filter((i) => i >= 0))
+      out.push({ sure, runs: [...ids].map((i) => runs.get(i)!) })
+    }
+  }
+  return out.filter((h) => h.runs.length)
+}
+
+/** Does a term also appear outside the pages' text: title, bookmarks, comments, form values? */
+async function foundElsewhere(doc: PdfDoc, terms: string[]): Promise<boolean> {
+  const parts: string[] = []
+  const { info } = await doc.getMetadata().catch(() => ({ info: {} }))
+  parts.push(JSON.stringify(info))
+  parts.push(JSON.stringify((await doc.getOutline().catch(() => null)) ?? ''))
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i)
+    for (const a of await page.getAnnotations().catch(() => [])) parts.push(JSON.stringify([a.contentsObj?.str, a.fieldValue, a.url, a.titleObj?.str]))
+  }
+  const hay = parts.join('\n').toLowerCase()
+  return terms.some((x) => hay.includes(x.toLowerCase()))
+}
+
+const splitTerms = (q: string) => q.split(',').map((s) => s.trim()).filter(Boolean)
 
 export default function PdfRedactPage() {
   const { t } = useTranslation()
   const c = (k: string, o?: Record<string, string | number>) => (t as unknown as (k: string, o?: Record<string, string | number>) => string)(`pdftools.redact.${k}`, o)
+  const tt = (k: string) => (t as unknown as (k: string) => string)(k)
+  const searched = useRef<{ terms: string[]; caseSensitive: boolean }>({ terms: [], caseSensitive: false })
   const [file, setFile] = useState<File | null>(null)
   const [query, setQuery] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
@@ -21,58 +89,77 @@ export default function PdfRedactPage() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
+  const open = async (f: File) => {
+    const pdfjs = await loadPdfJs()
+    const bytes = await editablePdfBytes(new Uint8Array(await f.arrayBuffer()))
+    return { bytes, doc: await pdfjs.getDocument({ data: bytes.slice() }).promise }
+  }
+  const fail = (e: unknown) => { console.error(e); setMsg({ ok: false, text: isPasswordError(e) ? tt('compressor.encrypted') : c('error') }) }
+
   const search = async () => {
     if (!file || !query.trim()) return
     setBusy(true); setMsg(null); setMatches(null)
     try {
-      const terms = query.split(',').map((s) => s.trim()).filter(Boolean)
-      const pdfjs = await loadPdfJs()
-      const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
+      const terms = splitTerms(query)
+      const { doc } = await open(file)
       const out: Match[] = []
       for (let i = 0; i < doc.numPages; i++) {
-        const page = await doc.getPage(i + 1)
-        const tc = await page.getTextContent()
-        tc.items.forEach((raw, idx) => {
-          if (!('str' in raw) || !raw.str.trim()) return
-          const hay = caseSensitive ? raw.str : raw.str.toLowerCase()
-          if (!terms.some((term) => hay.includes(caseSensitive ? term : term.toLowerCase()))) return
-          const pdfFontSize = Math.max(6, Math.hypot(raw.transform[2], raw.transform[3]))
-          out.push({
-            kind: 'text', id: `${i}-${idx}`, originalPageIndex: i, text: raw.str, page: i,
-            pdfX: raw.transform[4], pdfMaxX: raw.transform[4] + raw.width, pdfY: raw.transform[5], pdfFontSize,
-          })
-        })
+        const texts = new Map((await (await doc.getPage(i + 1)).getTextContent()).items.map((r, k) => [`${i}-${k}`, 'str' in r ? r.str : '']))
+        const seen = new Set<string>()
+        for (const { runs, sure } of await findOnPage(doc, i, terms, caseSensitive)) {
+          const id = runs.map((r) => r.id).join('+')
+          if (seen.has(id)) { const m = out.find((x) => x.id === id); if (m) m.sure ||= sure; continue }
+          seen.add(id)
+          out.push({ id, sure, page: i, runs, text: runs.map((r) => texts.get(r.id)).join('') })
+        }
       }
+      searched.current = { terms, caseSensitive }
       setMatches(out)
-      setChecked(new Set(out.map((m) => m.id)))
+      setChecked(new Set(out.filter((m) => m.sure).map((m) => m.id)))
       if (!out.length) setMsg({ ok: false, text: c('noMatch') })
-    } catch (e) {
-      console.error(e)
-      setMsg({ ok: false, text: c('error') })
-    } finally { setBusy(false) }
+    } catch (e) { fail(e) } finally { setBusy(false) }
   }
 
   const apply = async () => {
     if (!file || !matches) return
     setBusy(true); setMsg(null)
     try {
+      const { terms, caseSensitive: cs } = searched.current
       const chosen = matches.filter((m) => checked.has(m.id))
       if (!chosen.length) return
-      const pdfDoc = await PDFDocument.load(await file.arrayBuffer())
+      const runs = [...new Map(chosen.flatMap((m) => m.runs).map((r) => [r.id, r])).values()]
+      const { bytes: source, doc: before } = await open(file)
+      const stripped = await stripSuppressedTextFromPdf(source, runs)
+      const pdfDoc = await PDFDocument.load(stripped.bytes)
       const pages = pdfDoc.getPages()
-      for (const m of chosen) {
-        const page = pages[m.page]
-        if (!page) continue
-        page.drawRectangle({ x: m.pdfX - 1, y: m.pdfY - m.pdfFontSize * 0.28, width: m.pdfMaxX - m.pdfX + 2, height: m.pdfFontSize * 1.18, color: rgb(0, 0, 0) })
+      for (const r of runs) {
+        // black bar following the direction of the text
+        const ux = Math.cos(r.angle), uy = Math.sin(r.angle), drop = r.pdfFontSize * 0.28
+        pages[r.originalPageIndex]?.drawRectangle({
+          x: r.pdfX - ux + uy * drop, y: r.pdfY - uy - ux * drop, width: r.pdfMaxX - r.pdfX + 2, height: r.pdfFontSize * 1.18,
+          rotate: degrees((r.angle * 180) / Math.PI), color: rgb(0, 0, 0),
+        })
       }
-      const drawnBytes = await pdfDoc.save()
-      const { bytes } = await stripSuppressedTextFromPdf(drawnBytes, chosen)
+      // the accessibility tree can hold a second copy of the text
+      pdfDoc.catalog.delete(PDFName.of('StructTreeRoot'))
+      pdfDoc.catalog.delete(PDFName.of('MarkInfo'))
+      await pruneUnreachable(pdfDoc)
+      const bytes = await pdfDoc.save()
+
+      // Never hand over a file in which the text can still be read: open the result and search it again
+      const pdfjs = await loadPdfJs()
+      const after = await pdfjs.getDocument({ data: bytes.slice() }).promise
+      const removed = new Set(runs.map((r) => r.id))
+      let left = runs.some((r) => !stripped.matchedIds.has(r.id))
+      for (const p of new Set(runs.map((r) => r.originalPageIndex))) {
+        const expected = (await findOnPage(before, p, terms, cs)).filter((o) => !o.runs.some((r) => removed.has(r.id))).length
+        if ((await findOnPage(after, p, terms, cs)).length > expected) left = true
+      }
+      if (left) { setMsg({ ok: false, text: c('notRemoved') }); return }
+      const elsewhere = await foundElsewhere(after, terms)
       saveBlob(new Blob([bytes as BlobPart], { type: 'application/pdf' }), `${baseName(file.name)}-redacted.pdf`)
-      setMsg({ ok: true, text: c('done', { n: chosen.length }) })
-    } catch (e) {
-      console.error(e)
-      setMsg({ ok: false, text: c('error') })
-    } finally { setBusy(false) }
+      setMsg({ ok: !elsewhere, text: c('done', { n: chosen.length }) + (elsewhere ? ` ${c('elsewhere')}` : '') })
+    } catch (e) { fail(e) } finally { setBusy(false) }
   }
 
   const toggle = (id: string) => setChecked((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })

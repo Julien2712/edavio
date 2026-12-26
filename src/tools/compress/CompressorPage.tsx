@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
+import i18nCore from '@/core/i18n'
 import { useTranslation } from 'react-i18next'
-import JSZip from 'jszip'
 import { Download, FileArchive, Loader2, Trash2, Upload, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { PlannedTool } from '../planned/PlannedTool'
+import { ToolError, fmtSize, zipFiles } from '../shared/util'
 import { DOC_RE, IMG_RE, MEDIA_RE, OFFICE_RE, compressFile, compressPdfToTarget, estimatePdf, compressImage, compressMedia, compressZipDocument, type CompressResult, type ImageFormat, type Level } from './compressors'
 
 interface Item {
@@ -13,9 +14,10 @@ interface Item {
   status: 'wait' | 'busy' | 'done' | 'error'
   progress: number
   result?: CompressResult
+  error?: string
 }
 
-const fmt = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(n >= 10485760 ? 1 : 2)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`)
+const fmt = fmtSize
 
 function save(blob: Blob, name: string) {
   const a = document.createElement('a')
@@ -57,6 +59,9 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
   }
   const patch = (id: string, p: Partial<Item>) => setItems((cur) => cur.map((i) => (i.id === id ? { ...i, ...p } : i)))
 
+  // a setting changed: files already done go through again
+  const redo = () => { if (!running) setItems((cur) => cur.map((i) => (i.status === 'done' || i.status === 'error' ? { id: i.id, file: i.file, status: 'wait', progress: 0 } : i))) }
+
   const run = async () => {
     setRunning(true)
     for (const it of items) {
@@ -73,7 +78,7 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
         patch(it.id, { status: 'done', progress: 1, result })
       } catch (e) {
         console.error(e)
-        patch(it.id, { status: 'error' })
+        patch(it.id, { status: 'error', error: e instanceof ToolError ? e.message : undefined })
       }
     }
     setRunning(false)
@@ -84,9 +89,7 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
   const totalAfter = done.reduce((a, i) => a + i.result!.after, 0)
   const downloadAll = async () => {
     if (done.length === 1) return save(done[0]!.result!.blob, done[0]!.result!.name)
-    const zip = new JSZip()
-    for (const i of done) zip.file(i.result!.name, i.result!.blob)
-    save(await zip.generateAsync({ type: 'blob' }), 'edavio-compressed.zip')
+    save(await zipFiles(done.map((i) => i.result!)), 'edavio-compressed.zip')
   }
 
   return (
@@ -100,13 +103,13 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
         <p className="text-sm font-medium text-[var(--color-text-primary)]">{c('drop')}</p>
         <p className="text-xs text-[var(--color-text-tertiary)]">{cfg.hint}</p>
       </div>
-      <input ref={input} aria-label="Select files" type="file" multiple accept={cfg.formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
+      <input ref={input} aria-label={i18nCore.t('a11y.selectFiles')} type="file" multiple accept={cfg.formats.map((f) => '.' + f.toLowerCase()).join(',')} className="sr-only" tabIndex={-1} onChange={(e) => { if (e.target.files) add(e.target.files); e.target.value = '' }} />
 
-      <div className="mt-6 rounded-xl border border-[var(--color-border)] p-5">
+      <div onChange={redo} onClick={(e) => { if ((e.target as HTMLElement).closest('button[data-level]')) redo() }} className="mt-6 rounded-xl border border-[var(--color-border)] p-5">
         <h2 className="mb-3 text-xs font-medium uppercase tracking-widest text-[var(--color-text-tertiary)]">{c('level')}</h2>
         <div className="grid gap-2 sm:grid-cols-3">
           {(['light', 'balanced', 'max'] as Level[]).map((l) => (
-            <button key={l} type="button" onClick={() => setLevel(l)} className={cn('rounded-lg border p-3 text-left', level === l ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)] hover:border-[var(--color-accent)]')}>
+            <button key={l} type="button" data-level onClick={() => setLevel(l)} className={cn('rounded-lg border p-3 text-left', level === l ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)] hover:border-[var(--color-accent)]')}>
               <p className="text-sm font-medium text-[var(--color-text-primary)]">{c(l)}</p>
               <p className="mt-0.5 text-xs text-[var(--color-text-tertiary)]">{c(`${l}Hint`)}</p>
             </button>
@@ -116,7 +119,7 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
           <div className="mt-4 space-y-2 text-sm text-[var(--color-text-secondary)]">
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2">{c('targetSize')}
-                <input type="number" min={0.1} step={0.1} placeholder={c('auto')} value={targetMb ?? ''} onChange={(e) => setTargetMb(e.target.value ? Number(e.target.value) : undefined)} className="h-9 w-24 rounded-md border border-[var(--color-border)] bg-transparent px-2 outline-none" /> Mo
+                <input type="number" min={0.1} step={0.1} placeholder={c('auto')} value={targetMb ?? ''} onChange={(e) => setTargetMb(e.target.value ? Number(e.target.value) : undefined)} className="h-9 w-24 rounded-md border border-[var(--color-border)] bg-transparent px-2 outline-none" /> {i18nCore.resolvedLanguage === 'fr' ? 'Mo' : 'MB'}
               </label>
               <Button size="xs" variant="secondary" disabled={!items.some((i) => /\.pdf$/i.test(i.file.name)) || est === 'busy' || running} onClick={async () => {
                 const f = items.find((i) => /\.pdf$/i.test(i.file.name))!.file
@@ -151,7 +154,7 @@ function BatchCompressor({ cfg }: { cfg: Cfg }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-[var(--color-text-primary)]">{i.file.name}</p>
                 <p className="text-xs text-[var(--color-text-tertiary)]">
-                  {i.status === 'done' && i.result ? (i.result.unchanged ? `${fmt(i.result.before)} · ${c('noGain')}` : `${fmt(i.result.before)} → ${fmt(i.result.after)} (−${Math.round((1 - i.result.after / i.result.before) * 100)} %)`) : i.status === 'error' ? c('error') : fmt(i.file.size)}{i.status === 'done' && hit[i.id] === false ? ` · ${c('targetMissed')}` : ''}
+                  {i.status === 'done' && i.result ? (i.result.unchanged ? `${fmt(i.result.before)} · ${c('noGain')}` : `${fmt(i.result.before)} → ${fmt(i.result.after)} (${i.result.after > i.result.before ? '+' : '−'}${Math.abs(Math.round((1 - i.result.after / i.result.before) * 100))} %)${i.result.after > i.result.before ? ` · ${c('bigger')}` : ''}`) : i.status === 'error' ? i.error ?? c('error') : fmt(i.file.size)}{i.status === 'done' && hit[i.id] === false ? ` · ${c('targetMissed')}` : ''}
                 </p>
                 {i.status === 'busy' && <div className="mt-1.5 h-1.5 overflow-hidden rounded bg-[var(--color-border)]"><div className="h-full bg-[var(--color-accent)] transition-all" style={{ width: `${Math.round(i.progress * 100)}%` }} /></div>}
               </div>
@@ -178,7 +181,7 @@ const MEDIA_FORMATS = ['MP4', 'MOV', 'MKV', 'WebM', 'M4V', 'MP3', 'WAV', 'OGG', 
 
 const CONFIGS: Record<string, Cfg> = {
   'pdf-compressor': { toolId: 'pdf-compressor', formats: [...DOC_FORMATS.filter((f) => f !== 'ZIP'), 'JPG', 'PNG', 'WebP'], re: /\.(pdf|docx|pptx|xlsx|odt|ods|odp|epub|jpe?g|png|webp)$/i, hint: 'PDF, Word, PowerPoint, Excel, images', run: (f, l, o, p) => compressFile(f, l, o.strip, p) },
-  'file-compressor': { toolId: 'file-compressor', formats: [...DOC_FORMATS, ...IMG_FORMATS, ...MEDIA_FORMATS], re: new RegExp(`${DOC_RE.source}|${IMG_RE.source}|${MEDIA_RE.source}`, 'i'), hint: 'PDF, Office, ZIP, images, audio, vidéo', image: true, media: true, run: (f, l, o, p) => (IMG_RE.test(f.name) ? compressImage(f, l, { format: o.format, quality: o.quality, maxPx: o.maxPx }) : compressFile(f, l, o.strip, p)) },
+  'file-compressor': { toolId: 'file-compressor', formats: [...DOC_FORMATS, ...IMG_FORMATS, ...MEDIA_FORMATS], re: new RegExp(`${DOC_RE.source}|${IMG_RE.source}|${MEDIA_RE.source}`, 'i'), hint: 'PDF, Office, ZIP, images, audio, video', image: true, media: true, run: (f, l, o, p) => (IMG_RE.test(f.name) ? compressImage(f, l, { format: o.format, quality: o.quality, maxPx: o.maxPx }) : compressFile(f, l, o.strip, p)) },
   'office-compressor': { toolId: 'office-compressor', formats: ['DOCX', 'PPTX', 'XLSX', 'ODT', 'ODS', 'ODP', 'EPUB'], re: OFFICE_RE, hint: 'Word, Excel, PowerPoint, OpenDocument', run: (f, l, _o, p) => compressZipDocument(f, l, p) },
   'image-compressor': { toolId: 'image-compressor', formats: IMG_FORMATS, re: IMG_RE, hint: 'JPG, PNG, WebP, GIF, BMP, AVIF, SVG', image: true, run: (f, l, o) => compressImage(f, l, { format: o.format, quality: o.quality, maxPx: o.maxPx }) },
   'media-compressor': { toolId: 'media-compressor', formats: MEDIA_FORMATS, re: MEDIA_RE, hint: 'MP4, MOV, MKV, WebM, MP3, WAV, OGG…', media: true, run: (f, l, _o, p) => compressMedia(f, l, p) },

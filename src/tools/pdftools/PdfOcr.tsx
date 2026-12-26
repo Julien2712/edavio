@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
+import { editablePdfBytes, isPasswordError } from '../shared/pdfCrypto'
+import { drawableText, pageView } from '../shared/pdfDraw'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PlannedTool } from '../planned/PlannedTool'
@@ -33,9 +35,9 @@ export default function PdfOcrPage() {
       let words = 0
       for (let fi = 0; fi < files.length; fi++) {
         const file = files[fi]!
-        const bytes = new Uint8Array(await file.arrayBuffer())
+        const bytes = await editablePdfBytes(new Uint8Array(await file.arrayBuffer()))
         const doc = await pdfjs.getDocument({ data: bytes.slice() }).promise
-        const out = await PDFDocument.load(bytes, { ignoreEncryption: true })
+        const out = await PDFDocument.load(bytes)
         const font = await out.embedFont(StandardFonts.Helvetica)
         for (let p = 1; p <= doc.numPages; p++) {
           if (cancel.current) throw new Error('cancelled')
@@ -47,17 +49,18 @@ export default function PdfOcrPage() {
           await page.render({ canvasContext: g, viewport: vp, canvas: cv }).promise
           const { data } = await worker.recognize(cv, {}, { blocks: true })
           const target = out.getPage(p - 1)
-          const { width: pw, height: ph } = target.getSize()
+          const { width: pw, height: ph, rotation, toPdf } = pageView(target)
           const kx = pw / cv.width, ky = ph / cv.height
           for (const block of data.blocks ?? []) for (const para of block.paragraphs) for (const line of para.lines) for (const w of line.words) {
-            const text = w.text.replace(/[^\x20-\x7e\xa0-\xff]/g, '')
+            const text = drawableText(w.text, font)
             if (!text.trim() || w.confidence < 30) continue
             const h = (w.bbox.y1 - w.bbox.y0) * ky
             const size = Math.max(4, h * 0.85)
             // invisible text (opacity 0) placed on the recognised word, scaled to its width
             const natural = font.widthOfTextAtSize(text, size)
             const wantW = (w.bbox.x1 - w.bbox.x0) * kx
-            target.drawText(text, { x: w.bbox.x0 * kx, y: ph - w.bbox.y1 * ky + h * 0.15, size: natural > 0 && Math.abs(natural - wantW) / wantW > 0.35 ? Math.max(3, size * (wantW / natural)) : size, font, opacity: 0 })
+            const [x, y] = toPdf(w.bbox.x0 * kx, w.bbox.y1 * ky - h * 0.15)
+            target.drawText(text, { x, y, rotate: degrees(rotation), size: natural > 0 && Math.abs(natural - wantW) / wantW > 0.35 ? Math.max(3, size * (wantW / natural)) : size, font, opacity: 0 })
             words++
           }
         }
@@ -67,7 +70,7 @@ export default function PdfOcrPage() {
       else saveBlob(await zipFiles(results), 'ocr-pdfs.zip')
       setMsg({ ok: true, text: `${c('done')} (${words} ${c('words')})` })
     } catch (e) {
-      if ((e as Error).message !== 'cancelled') { console.error(e); setMsg({ ok: false, text: c('error') }) }
+      if ((e as Error).message !== 'cancelled') { console.error(e); setMsg({ ok: false, text: isPasswordError(e) ? (t as unknown as (k: string) => string)('compressor.encrypted') : c('error') }) }
     } finally { await worker?.terminate(); setState(null) }
   }
 

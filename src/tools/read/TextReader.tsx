@@ -3,13 +3,15 @@ import * as XLSX from 'xlsx'
 import { Download, Minus, Plus, Search, WrapText, Hash } from 'lucide-react'
 import { importDocumentFile } from '../document/docFormats'
 import { saveBlob } from '../shared/util'
+import { readText } from '../shared/text'
+import { parseCsv } from '../shared/sheets'
 import { Bar, CloseBtn, ReaderFrame, Sep, TB, useR } from './ui'
 
 interface T { name: string; ext: string; text: string; html?: string }
 
 async function load([f]: File[]): Promise<T> {
   const ext = f!.name.split('.').pop()!.toLowerCase()
-  let text = await f!.text()
+  let text = await readText(f!)
   if (ext === 'json') { try { text = JSON.stringify(JSON.parse(text), null, 2) } catch { /* keep raw */ } }
   const html = ext === 'md' || ext === 'markdown' ? (await importDocumentFile(f!)).html : undefined
   return { name: f!.name, ext, text, html }
@@ -34,7 +36,7 @@ function Viewer({ d, close }: { d: T; close: () => void }) {
   const [q, setQ] = useState('')
   const lines = useMemo(() => d.text.split('\n'), [d.text])
   const matches = useMemo(() => (q ? lines.filter((l) => l.toLowerCase().includes(q.toLowerCase())).length : 0), [q, lines])
-  const rows = useMemo(() => (isCsv && mode === 'view' ? XLSX.utils.sheet_to_json<string[]>(XLSX.read(d.text, { type: 'string', FS: d.ext === 'tsv' ? '\t' : undefined } as XLSX.ParsingOptions).Sheets.Sheet1!, { header: 1, raw: false }).slice(0, 5000) : []), [d, isCsv, mode])
+  const rows = useMemo(() => (isCsv && mode === 'view' ? XLSX.utils.sheet_to_json<string[]>(parseCsv(d.text, d.ext === 'tsv').Sheets.Sheet1!, { header: 1, raw: false }).slice(0, 5000) : []), [d, isCsv, mode])
   const mark = (l: string) => {
     if (!q) return l
     const parts = l.split(new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'ig'))

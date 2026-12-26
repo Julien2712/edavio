@@ -48,8 +48,8 @@ export function ImageResizePage() {
             {PRESETS.map((p) => <Chip key={p.id} active={preset === p.id} onClick={() => applyPreset(p.id)}>{p.id === 'custom' ? c('custom') : `${c(`preset_${p.id}`)} (${p.w}×${p.h})`}</Chip>)}
           </div>
           <div className="flex gap-3">
-            <label className="flex flex-1 items-center gap-2 text-sm text-[var(--color-text-secondary)]">{c('width')}<input type="number" min={16} max={8000} value={w} onChange={(e) => { setPreset('custom'); setW(Math.max(16, +e.target.value || 16)) }} className="h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2" /></label>
-            <label className="flex flex-1 items-center gap-2 text-sm text-[var(--color-text-secondary)]">{c('height')}<input type="number" min={16} max={8000} value={h} onChange={(e) => { setPreset('custom'); setH(Math.max(16, +e.target.value || 16)) }} className="h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2" /></label>
+            <label className="flex flex-1 items-center gap-2 text-sm text-[var(--color-text-secondary)]">{c('width')}<input type="number" min={1} max={8000} key={`w${preset}`} defaultValue={w} onChange={(e) => { const n = Math.round(+e.target.value); if (n >= 1 && n <= 8000) { setPreset('custom'); setW(n) } }} onBlur={(e) => { e.target.value = String(w) }} className="h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2" /></label>
+            <label className="flex flex-1 items-center gap-2 text-sm text-[var(--color-text-secondary)]">{c('height')}<input type="number" min={1} max={8000} key={`h${preset}`} defaultValue={h} onChange={(e) => { const n = Math.round(+e.target.value); if (n >= 1 && n <= 8000) { setPreset('custom'); setH(n) } }} onBlur={(e) => { e.target.value = String(h) }} className="h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2" /></label>
           </div>
           <div className="flex gap-1.5">
             <Chip active={mode === 'crop'} onClick={() => setMode('crop')}>{c('modeCrop')}</Chip>
@@ -64,7 +64,7 @@ export function ImageResizePage() {
         if (mode === 'fit') { const k = Math.min(w / bmp.width, h / bmp.height, 1); cw = Math.round(bmp.width * k); ch = Math.round(bmp.height * k) }
         const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch
         const g = cv.getContext('2d')!
-        if (out !== 'png') { g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch) }
+        if (out === 'jpg') { g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch) }
         if (mode === 'crop') {
           const scale = Math.max(cw / bmp.width, ch / bmp.height)
           const sw = cw / scale, sh = ch / scale

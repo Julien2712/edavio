@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { ACCEPTED_DOCUMENT_EXTENSIONS } from '@/tools/document/acceptedExtensions'
+import { useWorkspace } from '@/workspace/WorkspaceContext'
 import { cn } from '@/lib/utils'
 import { ICON_TILE, Page, PageHeader } from '@/components/layout/PageShell'
 
@@ -20,6 +21,7 @@ interface EditTool {
   nameKey: string
   descriptionKey: string
   extensionLabel: string
+  newKey: string
   icon: React.ElementType
   route: string
   accept: string
@@ -35,7 +37,8 @@ const EDIT_TOOLS: EditTool[] = [
     extensionLabel: 'PDF',
     icon: FileText,
     route: '/pdf/edit',
-    accept: 'application/pdf,.pdf',
+    newKey: 'tools.pdfEditor.newBlank',
+    accept: 'application/pdf,.pdf,.edavio',
     available: true,
     features: ['home.pdf.feat1', 'home.pdf.feat2', 'home.pdf.feat3'],
   },
@@ -46,7 +49,8 @@ const EDIT_TOOLS: EditTool[] = [
     extensionLabel: 'DOCX · TXT · MD · HTML',
     icon: FileType2,
     route: '/documents/edit',
-    accept: ACCEPTED_DOCUMENT_EXTENSIONS,
+    newKey: 'tools.documentEditor.newBlank',
+    accept: `${ACCEPTED_DOCUMENT_EXTENSIONS},.edavio`,
     available: true,
     features: ['home.docs.feat1', 'home.docs.feat2', 'home.docs.feat3'],
   },
@@ -54,10 +58,11 @@ const EDIT_TOOLS: EditTool[] = [
     id: 'excel',
     nameKey: 'tools.spreadsheetEditor.name',
     descriptionKey: 'tools.spreadsheetEditor.description',
-    extensionLabel: 'XLSX · XLS · CSV',
+    extensionLabel: 'XLSX · XLS · CSV · ODS',
     icon: FileSpreadsheet,
     route: '/spreadsheets/edit',
-    accept: '.xlsx,.xls,.csv,.ods',
+    newKey: 'xl.newBlank',
+    accept: '.xlsx,.xlsm,.xls,.csv,.tsv,.ods,.edavio',
     available: true,
     features: ['home.excel.feat1', 'home.excel.feat2', 'home.excel.feat3'],
   },
@@ -68,7 +73,8 @@ const EDIT_TOOLS: EditTool[] = [
     extensionLabel: 'PPTX',
     icon: Presentation,
     route: '/presentations/edit',
-    accept: '.pptx',
+    newKey: 'slides.newBlank',
+    accept: '.pptx,.edavio',
     available: true,
     features: ['home.ppt.feat1', 'home.ppt.feat2', 'home.ppt.feat3'],
   },
@@ -79,16 +85,16 @@ const EDIT_TOOLS: EditTool[] = [
 function EditToolCard({ tool }: { tool: EditTool }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const { openFile } = useWorkspace()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   const handleFileChosen = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0]
-      if (!file) return
+      const files = [...(e.target.files ?? [])]
       e.target.value = ''
-      navigate(tool.route, { state: { file } })
+      void (async () => { for (const f of files) await openFile(f) })()
     },
-    [navigate, tool.route],
+    [openFile],
   )
 
   const handleOpen = useCallback(() => {
@@ -98,6 +104,7 @@ function EditToolCard({ tool }: { tool: EditTool }) {
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      if (e.target !== e.currentTarget) return // the inner button handles its own keys
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault()
         handleOpen()
@@ -134,21 +141,19 @@ function EditToolCard({ tool }: { tool: EditTool }) {
               {t('home.openFile')}
               <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden />
             </span>
-            {tool.id === 'docs' && (
-              <button
+            <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); navigate(tool.route, { state: { newBlank: true } }) }}
                 className="text-sm text-[var(--color-text-secondary)] underline-offset-4 hover:text-[var(--color-text-primary)] hover:underline"
               >
-                {t('tools.documentEditor.newBlank')}
+                {t(tool.newKey)}
               </button>
-            )}
           </>
         ) : (
           <span className="text-sm text-[var(--color-text-tertiary)]">{t('home.comingSoon')}</span>
         )}
       </div>
-      <input ref={fileInputRef} type="file" accept={tool.accept} className="sr-only" tabIndex={-1} onChange={handleFileChosen} />
+      <input ref={fileInputRef} type="file" multiple accept={tool.accept} className="sr-only" tabIndex={-1} onChange={handleFileChosen} />
     </article>
   )
 }

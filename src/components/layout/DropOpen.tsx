@@ -1,26 +1,17 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Upload } from 'lucide-react'
 import { isProjectFile } from '@/workspace/project'
 import { useWorkspace } from '@/workspace/WorkspaceContext'
-import { isEditorRoute } from '@/workspace/WorkspaceHost'
 
-export const ROUTES: [RegExp, string][] = [
-  [/\.pdf$/i, '/pdf/edit'],
-  [/\.(docx|html?|md|markdown|txt)$/i, '/documents/edit'],
-  [/\.(xlsx|xlsm|xls|csv|tsv|ods)$/i, '/spreadsheets/edit'],
-  [/\.pptx$/i, '/presentations/edit'],
-]
-
-/** Dropping a file anywhere on a page (not inside an editor) opens it in the matching editor. */
+/** Dropping files anywhere on a page or on an open document opens them in the matching editor. */
 export function DropOpen() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const ws = useWorkspace()
   const { pathname } = useLocation()
   const [over, setOver] = useState(false)
-  const enabled = !isEditorRoute(pathname) && !/^\/(convert|compress|read|pdf-tools|download)/.test(pathname)
+  const enabled = !/^\/(convert|compress|read|pdf-tools|download)/.test(pathname)
 
   useEffect(() => {
     if (!enabled) return
@@ -31,28 +22,27 @@ export function DropOpen() {
     const prevent = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault() }
     const drop = (e: DragEvent) => {
       if (!hasFiles(e)) return
-      e.preventDefault(); depth = 0; setOver(false)
-      const file = e.dataTransfer?.files[0]
-      if (!file) return
-      if (isProjectFile(file)) {
-        const item = e.dataTransfer?.items?.[0] as (DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }) | undefined
-        void (async () => {
-          let handle: FileSystemFileHandle | undefined
-          try {
-            const h = await item?.getAsFileSystemHandle?.()
-            if (h?.kind === 'file') handle = h as FileSystemFileHandle
-          } catch { /* browser without the file-system API */ }
-          await ws.openProjectFile(file, handle ? { handle } : undefined)
-        })()
-        return
-      }
-      const route = ROUTES.find(([re]) => re.test(file.name))?.[1]
-      if (route) navigate(route, { state: { file } })
+      depth = 0; setOver(false)
+      if (e.defaultPrevented) return // an editor's own drop zone took it
+      e.preventDefault()
+      // files and handles must be read before the first await: the browser empties the drop event afterwards
+      const dropped = [...(e.dataTransfer?.items ?? [])].filter((it) => it.kind === 'file').map((it) => {
+        const item = it as DataTransferItem & { getAsFileSystemHandle?: () => Promise<FileSystemHandle | null> }
+        const file = item.getAsFile()
+        return { file, handle: file && isProjectFile(file) ? item.getAsFileSystemHandle?.().catch(() => null) : undefined }
+      })
+      void (async () => {
+        for (const { file, handle } of dropped) {
+          if (!file) continue
+          const h = await handle
+          await ws.openFile(file, h?.kind === 'file' ? { handle: h as FileSystemFileHandle } : undefined)
+        }
+      })()
     }
     window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave)
     window.addEventListener('dragover', prevent); window.addEventListener('drop', drop)
     return () => { window.removeEventListener('dragenter', enter); window.removeEventListener('dragleave', leave); window.removeEventListener('dragover', prevent); window.removeEventListener('drop', drop) }
-  }, [enabled, navigate, ws])
+  }, [enabled, ws])
 
   if (!over || !enabled) return null
   return (

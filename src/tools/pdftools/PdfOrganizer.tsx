@@ -9,6 +9,7 @@ import { baseName, fmtSize, loadPdfJs, saveBlob, zipFiles } from '../shared/util
 import { cn } from '@/lib/utils'
 import { Chip, DropZone, Panel } from './ui'
 import { parseRanges } from './ranges'
+import { editablePdfBytes, isPasswordError } from '../shared/pdfCrypto'
 
 interface Source { id: string; name: string; bytes: Uint8Array; doc: PDFDocumentProxy; n: number }
 interface Pg { id: string; src: string; index: number; rot: number }
@@ -38,13 +39,13 @@ export default function PdfOrganizerPage() {
     try {
       const pdfjs = await loadPdfJs()
       for (const f of files) {
-        const bytes = new Uint8Array(await f.arrayBuffer())
+        const bytes = await editablePdfBytes(new Uint8Array(await f.arrayBuffer()))
         const doc = await pdfjs.getDocument({ data: bytes.slice() }).promise
         const id = crypto.randomUUID()
         setSources((s) => [...s, { id, name: f.name, bytes, doc, n: doc.numPages }])
         setPages((p) => [...p, ...Array.from({ length: doc.numPages }, (_, index) => ({ id: crypto.randomUUID(), src: id, index, rot: 0 }))])
       }
-    } catch (e) { console.error(e); setError(c('openError')) }
+    } catch (e) { console.error(e); setError(isPasswordError(e) ? (t as unknown as (k: string) => string)('compressor.encrypted') : c('openError')) }
   }
 
   // thumbnails, one at a time
@@ -74,14 +75,16 @@ export default function PdfOrganizerPage() {
   const rotate = (d: number) => { const ids = new Set(target()); setPages((p) => p.map((x) => (ids.has(x.id) ? { ...x, rot: (x.rot + d + 360) % 360 } : x))) }
   const remove = () => { setPages((p) => p.filter((x) => !sel.has(x.id))); setSel(new Set()) }
   const duplicate = () => setPages((p) => p.flatMap((x) => (sel.has(x.id) ? [x, { ...x, id: crypto.randomUUID() }] : [x])))
-  const move = (id: string, before: string) => setPages((p) => { const from = p.find((x) => x.id === id); if (!from || id === before) return p; const rest = p.filter((x) => x.id !== id); const at = rest.findIndex((x) => x.id === before); rest.splice(at, 0, from); return rest })
+  const move = (id: string, before: string) => setPages((p) => { const from = p.find((x) => x.id === id); if (!from || id === before) return p; const rest = p.filter((x) => x.id !== id); const at = rest.findIndex((x) => x.id === before)
+    // dropped on a page further on, it goes after it: that is how a page can reach the end
+    rest.splice(p.indexOf(from) <= at ? at + 1 : at, 0, from); return rest })
 
   const build = async (list: Pg[]): Promise<Blob> => {
     const out = await PDFDocument.create()
     const loaded = new Map<string, PDFDocument>()
     for (const p of list) {
       let d = loaded.get(p.src)
-      if (!d) { d = await PDFDocument.load(sources.find((s) => s.id === p.src)!.bytes, { ignoreEncryption: true }); loaded.set(p.src, d) }
+      if (!d) { d = await PDFDocument.load(sources.find((s) => s.id === p.src)!.bytes); loaded.set(p.src, d) }
       const [cp] = await out.copyPages(d, [p.index])
       if (p.rot) cp!.setRotation(degrees((cp!.getRotation().angle + p.rot) % 360))
       out.addPage(cp!)

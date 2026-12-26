@@ -1,5 +1,5 @@
 import { colIndex, colName, key, type Workbook } from './model'
-import { dateToSerial, formatValue, serialToDate } from './format'
+import { dateToSerial, formatValue, parseTyped, serialToDate } from './format'
 
 export class FErr {
   code: string
@@ -21,11 +21,14 @@ type Val = V | Arr
 
 // ── Tokenizer ────────────────────────────────────────────────────────────────
 
-interface Tok { t: 'num' | 'str' | 'id' | 'op' | 'ref' | 'lp' | 'rp' | 'sep'; v: string }
+interface Tok { t: 'num' | 'str' | 'id' | 'op' | 'ref' | 'lp' | 'rp' | 'sep' | 'err'; v: string }
 
-const REF_RE = /^(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?(?![\w(])/
-const COLRANGE_RE = /^(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![\w(])/
-const ROWRANGE_RE = /^(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?\d+:\$?\d+(?![\w(.])/
+/** Sheet name in front of a reference: 'any name'! or Données! */
+const SHEET = String.raw`(?:(?:'(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!)?`
+const REF_RE = new RegExp(String.raw`^${SHEET}\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?(?![\w(])`, 'u')
+const COLRANGE_RE = new RegExp(String.raw`^${SHEET}\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![\w(])`, 'u')
+const ROWRANGE_RE = new RegExp(String.raw`^${SHEET}\$?\d+:\$?\d+(?![\w(.])`, 'u')
+const ERR_RE = /^#(?:REF!|N\/A|VALUE!|DIV\/0!|NAME\?|NUM!|CIRC!)/i
 
 function tokenize(src: string): Tok[] {
   const out: Tok[] = []
@@ -44,6 +47,8 @@ function tokenize(src: string): Tok[] {
       i = j + 1
       continue
     }
+    const er = rest.match(ERR_RE)
+    if (er) { out.push({ t: 'err', v: er[0].toUpperCase() }); i += er[0].length; continue }
     let m = rest.match(/^\d+(?:\.\d*)?(?:[eE][+-]?\d+)?|^\.\d+(?:[eE][+-]?\d+)?/)
     if (m && !/^[A-Za-z]/.test(rest)) {
       // a number directly followed by a ref-like letter is a ref (e.g. nothing) – plain number
@@ -51,11 +56,11 @@ function tokenize(src: string): Tok[] {
       if (refm) { out.push({ t: 'ref', v: refm[0] }); i += refm[0].length; continue }
       out.push({ t: 'num', v: m[0] }); i += m[0].length; continue
     }
-    m = rest.match(REF_RE) ?? rest.match(COLRANGE_RE)
+    m = rest.match(REF_RE) ?? rest.match(COLRANGE_RE) ?? rest.match(ROWRANGE_RE)
     if (m) { out.push({ t: 'ref', v: m[0] }); i += m[0].length; continue }
     m = rest.match(/^'(?:[^']|'')+'!/)
     if (m) { out.push({ t: 'id', v: m[0] }); i += m[0].length; continue }
-    m = rest.match(/^[A-Za-z_][\w.]*/)
+    m = rest.match(/^[\p{L}_][\p{L}\p{N}_.]*/u)
     if (m) { out.push({ t: 'id', v: m[0] }); i += m[0].length; continue }
     if (ch === '(') { out.push({ t: 'lp', v: ch }); i++; continue }
     if (ch === ')') { out.push({ t: 'rp', v: ch }); i++; continue }
@@ -86,7 +91,9 @@ export function parseRefToken(tok: string): { sheet?: string; r1: number; c1: nu
   body = body.replace(/\$/g, '')
   const [a, b = a] = body.split(':')
   const pa = parseEnd(a!), pb = parseEnd(b!)
-  return { sheet, r1: pa.r ?? 0, c1: pa.c ?? 0, r2: pb.r ?? 1048575, c2: pb.c ?? 16383 }
+  const r1 = pa.r ?? 0, c1 = pa.c ?? 0, r2 = pb.r ?? 1048575, c2 = pb.c ?? 16383
+  // A3:A1 is A1:A3
+  return { sheet, r1: Math.min(r1, r2), c1: Math.min(c1, c2), r2: Math.max(r1, r2), c2: Math.max(c1, c2) }
 }
 function parseEnd(s: string): { r?: number; c?: number } {
   const m = s.match(/^([A-Za-z]*)(\d*)$/)!
@@ -147,6 +154,7 @@ class Parser {
     if (!t) throw new Error('syntax')
     if (t.t === 'num') return { k: 'num', v: parseFloat(t.v) }
     if (t.t === 'str') return { k: 'str', v: t.v }
+    if (t.t === 'err') return { k: 'err', v: Object.values(E).find((e) => e.code === t.v) ?? E.REF }
     if (t.t === 'ref') return { k: 'ref', ...parseRefToken(t.v) }
     if (t.t === 'lp') { const n = this.cmp(); if (this.next()?.t !== 'rp') throw new Error('syntax'); return n }
     if (t.t === 'id') {
@@ -197,11 +205,13 @@ function toNum(v: V): number | FErr {
   if (/^[-+]?\d+(\.\d+)?%$/.test(s)) return parseFloat(s) / 100
   return E.VALUE
 }
+/** Number as text for &, LEFT…: every digit kept (15 like Excel), decimal comma as displayed. */
+const numText = (n: number) => String(Number(n.toPrecision(15))).replace('.', ',').replace('e', 'E')
 export function toText(v: V): string {
   if (v === null) return ''
   if (v instanceof FErr) return v.code
   if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE'
-  if (typeof v === 'number') return formatValue(v).text.replace(/ /g, '').replace(',', '.')
+  if (typeof v === 'number') return numText(v)
   return v
 }
 function toBool(v: V): boolean | FErr {
@@ -222,7 +232,9 @@ function compare(a: V, b: V): number {
   const ra = rank(a), rb = rank(b)
   if (ra !== rb) return ra - rb
   if (typeof a === 'string' && typeof b === 'string') return a.toLowerCase().localeCompare(b.toLowerCase())
-  return Number(a) - Number(b)
+  const x = Number(a), y = Number(b), d = x - y
+  // 0.1+0.2 equals 0.3: like Excel, only 15 digits count
+  return d !== 0 && Math.abs(d) < Math.abs(x) * 1e-12 && x.toPrecision(15) === y.toPrecision(15) ? 0 : d
 }
 
 // ── Evaluation ───────────────────────────────────────────────────────────────
@@ -309,9 +321,14 @@ function evalNode(n: Node, ctx: EvalCtx): Val {
   }
 }
 
+/** Thrown when a chain of references is too deep for the call stack: that cell is computed first, then the caller again. */
+class Deep { si: number; r: number; c: number; constructor(si: number, r: number, c: number) { this.si = si; this.r = r; this.c = c } }
+const MAX_DEPTH = 120
+
 export class Calc {
   private cache = new Map<string, V>()
   private stack = new Set<string>()
+  private depth = 0
   private extents = new Map<number, { rows: number; cols: number }>()
   private names = new Map<string, number>()
   wb: Workbook
@@ -345,7 +362,23 @@ export class Calc {
     const hit = this.cache.get(k)
     if (hit !== undefined) return hit
     if (this.stack.has(k)) return E.CIRC
+    if (this.depth >= MAX_DEPTH) throw new Deep(si, r, c)
+    if (this.depth > 0) return this.compute(k, raw, si, r, c)
+    const todo = [{ k, raw, si, r, c }]
+    while (todo.length) {
+      const t = todo[todo.length - 1]!
+      try { this.compute(t.k, t.raw, t.si, t.r, t.c); todo.pop() } catch (e) {
+        if (!(e instanceof Deep)) throw e
+        const dk = `${e.si}:${e.r},${e.c}`
+        if (todo.some((q) => q.k === dk)) this.cache.set(dk, E.CIRC)
+        else todo.push({ k: dk, raw: this.wb.sheets[e.si]!.cells[key(e.r, e.c)]!.v, si: e.si, r: e.r, c: e.c })
+      }
+    }
+    return this.cache.get(k)!
+  }
+  private compute(k: string, raw: string, si: number, r: number, c: number): V {
     this.stack.add(k)
+    this.depth++
     let out: V
     try {
       const ast = parseFormula(raw)
@@ -355,10 +388,12 @@ export class Calc {
         out = isArr(v) ? v[0]?.[0] ?? null : v
         if (typeof out === 'number' && !Number.isFinite(out)) out = E.NUM
       }
-    } catch {
+    } catch (e) {
+      if (e instanceof Deep) throw e
       out = E.VALUE
     } finally {
       this.stack.delete(k)
+      this.depth--
     }
     this.cache.set(k, out)
     return out
@@ -482,8 +517,9 @@ const agg = (f: (a: number[]) => Val, empty: Val = 0) => (args: Val[]): Val => {
 
 def('SUM', agg((a) => a.reduce((x, y) => x + y, 0)))
 def('AVERAGE', agg((a) => a.reduce((x, y) => x + y, 0) / a.length, E.DIV0))
-def('MIN', agg((a) => Math.min(...a)))
-def('MAX', agg((a) => Math.max(...a)))
+const minOf = (a: number[]) => a.reduce((x, y) => (y < x ? y : x), Infinity), maxOf = (a: number[]) => a.reduce((x, y) => (y > x ? y : x), -Infinity)
+def('MIN', agg(minOf))
+def('MAX', agg(maxOf))
 def('PRODUCT', agg((a) => a.reduce((x, y) => x * y, 1)))
 def('MEDIAN', agg((a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2 }, E.NUM))
 def('MODE', agg((a) => { const c = new Map<number, number>(); a.forEach((x) => c.set(x, (c.get(x) ?? 0) + 1)); let best = a[0]!, bc = 0; c.forEach((n, x) => { if (n > bc) { bc = n; best = x } }); return bc > 1 ? best : E.NA }, E.NA))
@@ -583,7 +619,7 @@ def('XLOOKUP', (a) => { const x = scalar(a[0]!); const look = flatten(a[1]!), re
 def('LOOKUP', (a) => { const x = scalar(a[0]!); const look = flatten(a[1]!); const res = a[2] ? flatten(a[2]) : look; let idx = -1; look.forEach((v, i) => { if (compare(v, x) <= 0) idx = i }); return idx < 0 ? E.NA : res[idx] ?? null })
 def('MATCH', (a) => { const x = scalar(a[0]!); const arr = flatten(a[1]!); const t = a[2] === undefined ? 1 : num1(a[2]); if (t instanceof FErr) return t
   if (t === 0) { const i = arr.findIndex((v) => compare(v, x) === 0 && lookupKey(v) === lookupKey(x)); return i < 0 ? E.NA : i + 1 }
-  let idx = -1; if (t > 0) arr.forEach((v, i) => { if (compare(v, x) <= 0) idx = i }); else arr.forEach((v, i) => { if (compare(v, x) >= 0 && idx < 0) idx = i }); return idx < 0 ? E.NA : idx + 1 })
+  let idx = -1; if (t > 0) arr.forEach((v, i) => { if (compare(v, x) <= 0) idx = i }); else for (let i = 0; i < arr.length && compare(arr[i]!, x) >= 0; i++) idx = i; return idx < 0 ? E.NA : idx + 1 })
 def('INDEX', (a) => { const t = a[0]!; const arr: Arr = isArr(t) ? t : [[t]]; const r = a[1] === undefined ? 0 : num1(a[1]); const c = a[2] === undefined ? 0 : num1(a[2]); if (r instanceof FErr) return r; if (c instanceof FErr) return c
   if (arr.length === 1 && a[2] === undefined) return arr[0]![r - 1] ?? E.REF
   if (r === 0 && c > 0) return arr.map((row) => [row[c - 1] ?? null]); if (c === 0 && r > 0) return [arr[r - 1] ?? []]
@@ -601,10 +637,36 @@ def('YEAR', datePart((d) => d.getUTCFullYear())); def('MONTH', datePart((d) => d
 def('HOUR', datePart((d) => d.getUTCHours())); def('MINUTE', datePart((d) => d.getUTCMinutes())); def('SECOND', datePart((d) => d.getUTCSeconds()))
 def('WEEKDAY', (a) => { const d = toDate(scalar(a[0] ?? null)); if (d instanceof FErr) return d; const t = a[1] === undefined ? 1 : num1(a[1]); const w = d.getUTCDay(); return t === 2 ? ((w + 6) % 7) + 1 : t === 3 ? (w + 6) % 7 : w + 1 })
 def('DAYS', (a) => { const x = num1(a[0]), y = num1(a[1]); if (x instanceof FErr) return x; if (y instanceof FErr) return y; return Math.floor(x) - Math.floor(y) })
-def('EDATE', (a) => { const d = toDate(scalar(a[0] ?? null)); const m = num1(a[1]); if (d instanceof FErr) return d; if (m instanceof FErr) return m; return dateToSerial(new Date(d.getUTCFullYear(), d.getUTCMonth() + m, d.getUTCDate())) })
+def('EDATE', (a) => { const d = toDate(scalar(a[0] ?? null)); const m = num1(a[1]); if (d instanceof FErr) return d; if (m instanceof FErr) return m; const last = new Date(d.getUTCFullYear(), d.getUTCMonth() + Math.trunc(m) + 1, 0).getDate(); return dateToSerial(new Date(d.getUTCFullYear(), d.getUTCMonth() + Math.trunc(m), Math.min(d.getUTCDate(), last))) })
 def('EOMONTH', (a) => { const d = toDate(scalar(a[0] ?? null)); const m = num1(a[1]); if (d instanceof FErr) return d; if (m instanceof FErr) return m; return dateToSerial(new Date(d.getUTCFullYear(), d.getUTCMonth() + m + 1, 0)) })
 def('DATEDIF', (a) => { const s = toDate(scalar(a[0] ?? null)), e = toDate(scalar(a[1] ?? null)); if (s instanceof FErr) return s; if (e instanceof FErr) return e; const u = str1(a[2]).toUpperCase(); const months = (e.getUTCFullYear() - s.getUTCFullYear()) * 12 + e.getUTCMonth() - s.getUTCMonth() - (e.getUTCDate() < s.getUTCDate() ? 1 : 0)
   return u === 'Y' ? Math.floor(months / 12) : u === 'M' ? months : u === 'D' ? Math.round((e.getTime() - s.getTime()) / 86400000) : E.NUM })
+
+def('TIME', (a) => { const n = nums(a.slice(0, 3)); if (n instanceof FErr) return n; const [h = 0, m = 0, sec = 0] = n; const v = (h * 3600 + m * 60 + sec) / 86400; return v < 0 ? E.NUM : v % 1 })
+def('DATEVALUE', (a) => { const t = parseTyped(str1(a[0])); return t?.fmt && /d/.test(t.fmt) ? Math.floor(t.num) : E.VALUE })
+def('WEEKNUM', (a) => { const d = toDate(scalar(a[0] ?? null)); const t = a[1] === undefined ? 1 : num1(a[1]); if (d instanceof FErr) return d; if (t instanceof FErr) return t; if (t === 21) return isoWeek(d); const jan1 = new Date(Date.UTC(d.getUTCFullYear(), 0, 1)); const shift = t === 2 ? (jan1.getUTCDay() + 6) % 7 : jan1.getUTCDay(); return Math.floor(((d.getTime() - jan1.getTime()) / 86400000 + shift) / 7) + 1 })
+def('ISOWEEKNUM', (a) => { const d = toDate(scalar(a[0] ?? null)); return d instanceof FErr ? d : isoWeek(d) })
+def('NETWORKDAYS', (a) => { const s = num1(a[0]), e = num1(a[1]); if (s instanceof FErr) return s; if (e instanceof FErr) return e; const off = new Set(a[2] === undefined ? [] : flatten(a[2]).filter((v) => typeof v === 'number').map((v) => Math.floor(v as number))); const lo = Math.floor(Math.min(s, e)), hi = Math.floor(Math.max(s, e)); if (hi - lo > 400000) return E.NUM; let n = 0; for (let d = lo; d <= hi; d++) { const w = serialToDate(d).getUTCDay(); if (w !== 0 && w !== 6 && !off.has(d)) n++ } return e < s ? -n : n })
+function isoWeek(d: Date): number { const t = new Date(d.getTime()); t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7)); return Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7) }
+
+// ranges built at run time
+def('SUBTOTAL', (a) => { const c = num1(a[0]); if (c instanceof FErr) return c; const f = [, 'AVERAGE', 'COUNT', 'COUNTA', 'MAX', 'MIN', 'PRODUCT', 'STDEV', 'STDEVP', 'SUM', 'VAR', 'VARP'][c > 100 ? c - 100 : c]; return f ? FUNCS[f]!.fn(a.slice(1), null as unknown as EvalCtx) : E.VALUE })
+FUNCS.OFFSET = { lazy: true, fn: (_a, ctx, nodes = []) => {
+  const n = nodes[0]
+  if (!n || n.k !== 'ref') return E.REF
+  const arg = (i: number, d: number) => (nodes[i] && nodes[i]!.k !== 'empty' ? toNum(scalar(evalNode(nodes[i]!, ctx))) : d)
+  const v = [arg(1, 0), arg(2, 0), arg(3, n.r2 - n.r1 + 1), arg(4, n.c2 - n.c1 + 1)]
+  const bad = v.find((k) => k instanceof FErr)
+  if (bad) return bad as FErr
+  const [dr, dc, h, w] = (v as number[]).map(Math.trunc) as [number, number, number, number]
+  const r1 = n.r1 + dr, c1 = n.c1 + dc
+  if (r1 < 0 || c1 < 0 || h < 1 || w < 1) return E.REF
+  return evalNode({ ...n, r1, c1, r2: r1 + h - 1, c2: c1 + w - 1 }, ctx)
+} }
+def('INDIRECT', (a, ctx) => { const t = str1(a[0]).trim(); return REF_RE.test(t) || COLRANGE_RE.test(t) ? evalNode({ k: 'ref', ...parseRefToken(t) }, ctx) : E.REF })
+for (const [name, pick] of [['MAXIFS', maxOf], ['MINIFS', minOf]] as const) def(name, (a) => { const v = a[0]; const pairs: [Arr, (v: V) => boolean][] = []; for (let i = 1; i + 1 < a.length; i += 2) pairs.push([isArr(a[i]) ? (a[i] as Arr) : [[a[i] as V]], matcher(scalar(a[i + 1]!))]); if (!isArr(v) || !pairs.length) return E.VALUE; const out: number[] = []; v.forEach((row, r) => row.forEach((x, c) => { if (typeof x === 'number' && pairs.every(([g, m]) => m(g[r]?.[c] ?? null))) out.push(x) })); return out.length ? pick(out) : 0 })
+def('ISERR', (a) => { const v = scalar(a[0] ?? null); return isErr(v) && v.code !== '#N/A' })
+def('MROUND', (a) => { const x = num1(a[0]), m = num1(a[1]); if (x instanceof FErr) return x; if (m instanceof FErr) return m; return m === 0 ? 0 : Math.round(x / m) * m })
 
 // finance
 def('PMT', (a) => { const v = [0, 1, 2, 3, 4].map((i) => (a[i] === undefined ? 0 : num1(a[i]))); const bad = v.find((x) => x instanceof FErr); if (bad) return bad as FErr; const [r, n, pv, fv, t] = v as number[]; return pmt(r!, n!, pv!, fv, t) })
@@ -613,7 +675,7 @@ def('PV', (a) => { const v = [0, 1, 2, 3, 4].map((i) => (a[i] === undefined ? 0 
 def('NPV', (a) => { const r = num1(a[0]); if (r instanceof FErr) return r; const n = nums(a.slice(1)); if (n instanceof FErr) return n; return n.reduce((acc, x, i) => acc + x / Math.pow(1 + r, i + 1), 0) })
 
 const ALIAS: Record<string, string> = {
-  SOMME: 'SUM', MOYENNE: 'AVERAGE', SI: 'IF', SIERREUR: 'IFERROR', SI_ERREUR: 'IFERROR', SI_NON_DISP: 'IFNA', SIPLUSIEURS: 'IFS', SI_CONDITIONS: 'IFS', ET: 'AND', OU: 'OR', NON: 'NOT', OUX: 'XOR',
+  SOMME: 'SUM', MOYENNE: 'AVERAGE', SI: 'IF', SIERREUR: 'IFERROR', 'SI.ERREUR': 'IFERROR', 'SI.NON.DISP': 'IFNA', SIPLUSIEURS: 'IFS', 'SI.CONDITIONS': 'IFS', 'SI.MULTIPLE': 'SWITCH', ET: 'AND', OU: 'OR', NON: 'NOT', OUX: 'XOR',
   NB: 'COUNT', NBVAL: 'COUNTA', 'NB.VIDE': 'COUNTBLANK', ARRONDI: 'ROUND', 'ARRONDI.SUP': 'ROUNDUP', 'ARRONDI.INF': 'ROUNDDOWN', TRONQUE: 'TRUNC', ENT: 'INT', PUISSANCE: 'POWER', RACINE: 'SQRT',
   PRODUIT: 'PRODUCT', 'SOMME.SI': 'SUMIF', 'SOMME.SI.ENS': 'SUMIFS', 'NB.SI': 'COUNTIF', 'NB.SI.ENS': 'COUNTIFS', 'MOYENNE.SI': 'AVERAGEIF', 'MOYENNE.SI.ENS': 'AVERAGEIFS', SOMMEPROD: 'SUMPRODUCT',
   MEDIANE: 'MEDIAN', ECARTYPE: 'STDEV', 'ECARTYPE.PEARSON': 'STDEVP', 'GRANDE.VALEUR': 'LARGE', 'PETITE.VALEUR': 'SMALL', RANG: 'RANK', CONCATENER: 'CONCATENATE', JOINDRE: 'TEXTJOIN', 'JOINDRE.TEXTE': 'TEXTJOIN',
@@ -622,29 +684,43 @@ const ALIAS: Record<string, string> = {
   CHOISIR: 'CHOOSE', LIGNE: 'ROW', COLONNE: 'COLUMN', LIGNES: 'ROWS', COLONNES: 'COLUMNS', AUJOURDHUI: 'TODAY', MAINTENANT: 'NOW', ANNEE: 'YEAR', MOIS: 'MONTH', JOUR: 'DAY', HEURE: 'HOUR', SECONDE: 'SECOND', JOURSEM: 'WEEKDAY',
   JOURS: 'DAYS', ESTVIDE: 'ISBLANK', ESTNUM: 'ISNUMBER', ESTTEXTE: 'ISTEXT', ESTERREUR: 'ISERROR', ESTNA: 'ISNA', ESTPAIR: 'ISEVEN', ESTIMPAIR: 'ISODD', ALEA: 'RAND', 'ALEA.ENTRE.BORNES': 'RANDBETWEEN',
   SIGNE: 'SIGN', PLAFOND: 'CEILING', PLANCHER: 'FLOOR', VPM: 'PMT', VC: 'FV', VA: 'PV', PGCD: 'GCD', PPCM: 'LCM', FACT_: 'FACT', LOG_: 'LOG', DECALER: 'OFFSET', 'MOD_': 'MOD', 'ABS_': 'ABS', 'MIN_': 'MIN',
-  FIN_MOIS: 'EOMONTH', MOIS_DECALER: 'EDATE', DATEDIF_: 'DATEDIF', EXP_: 'EXP', 'LN_': 'LN', PI_: 'PI', DEGRES: 'DEGREES', 'IMPAIR': 'ODD', 'PAIR': 'EVEN', QUOTIENT_: 'QUOTIENT', NA_: 'NA', INDEX_: 'INDEX',
+  'FIN.MOIS': 'EOMONTH', 'MOIS.DECALER': 'EDATE', TEMPS: 'TIME', DATEVAL: 'DATEVALUE', 'NO.SEMAINE': 'WEEKNUM', 'NO.SEMAINE.ISO': 'ISOWEEKNUM', 'NB.JOURS.OUVRES': 'NETWORKDAYS', 'SOUS.TOTAL': 'SUBTOTAL', 'MAX.SI.ENS': 'MAXIFS', 'MIN.SI.ENS': 'MINIFS', ESTERR: 'ISERR', ESTLOGIQUE: 'ISLOGICAL', 'ARRONDI.AU.MULTIPLE': 'MROUND', 'ECARTYPE.STANDARD': 'STDEV.S', DATEDIF_: 'DATEDIF', EXP_: 'EXP', 'LN_': 'LN', PI_: 'PI', DEGRES: 'DEGREES', 'IMPAIR': 'ODD', 'PAIR': 'EVEN', QUOTIENT_: 'QUOTIENT', NA_: 'NA', INDEX_: 'INDEX',
 }
 
 export const FUNCTION_NAMES = Object.keys(FUNCS).sort()
 
 // ── Reference rewriting (copy/paste, fill, insert/delete rows & columns) ─────
 
-const REF_SCAN = /"(?:[^"]|"")*"|(?<![A-Za-z0-9_.$'!])((?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?)(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?(?![\w(])/g
+const REF_SCAN = new RegExp(String.raw`"(?:[^"]|"")*"|(?<![\p{L}\p{N}_.$'!])(${SHEET})(?:(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})|(\$?)(\d+):(\$?)(\d+))(?![\p{L}\p{N}_(])`, 'gu')
 
-export interface RefPart { sheet?: string; r: number; c: number; absR: boolean; absC: boolean }
+/** `whole`: endpoint of a whole-column (A:C) or whole-row (2:4) range, where only `c` or only `r` means something. */
+export interface RefPart { sheet?: string; r: number; c: number; absR: boolean; absC: boolean; whole?: 'col' | 'row' }
 
 /** Rewrites every cell reference of a formula. `fn` receives each endpoint, returns a new endpoint or null (-> #REF!). */
 export function rewriteRefs(f: string, fn: (p: RefPart, isEnd: boolean, isRange: boolean) => RefPart | null): string {
   if (f[0] !== '=') return f
-  return f.replace(REF_SCAN, (m, sheetPre: string, ac1: string, cl1: string, ar1: string, rw1: string, ac2?: string, cl2?: string, ar2?: string, rw2?: string) => {
+  return f.replace(REF_SCAN, (m: string, ...g: (string | undefined)[]) => {
     if (m[0] === '"') return m
-    const sheet = sheetPre ? unquote(sheetPre.slice(0, -1)) : undefined
-    const isRange = cl2 !== undefined
-    const a = fn({ sheet, r: parseInt(rw1, 10) - 1, c: colIndex(cl1), absR: ar1 === '$', absC: ac1 === '$' }, false, isRange)
-    const b = isRange ? fn({ sheet, r: parseInt(rw2!, 10) - 1, c: colIndex(cl2!), absR: ar2 === '$', absC: ac2 === '$' }, true, true) : a
+    const pre = g[0] ?? ''
+    const sheet = pre ? unquote(pre.slice(0, -1)) : undefined
+    const col = (p: RefPart) => `${p.absC ? '$' : ''}${colName(p.c)}`, row = (p: RefPart) => `${p.absR ? '$' : ''}${p.r + 1}`
+    let a: RefPart | null, b: RefPart | null, isRange = true, fmt = (p: RefPart) => col(p) + row(p)
+    if (g[2] !== undefined) {
+      isRange = g[6] !== undefined
+      a = fn({ sheet, r: parseInt(g[4]!, 10) - 1, c: colIndex(g[2]), absR: g[3] === '$', absC: g[1] === '$' }, false, isRange)
+      b = isRange ? fn({ sheet, r: parseInt(g[8]!, 10) - 1, c: colIndex(g[6]!), absR: g[7] === '$', absC: g[5] === '$' }, true, true) : a
+    } else if (g[10] !== undefined) {
+      fmt = col
+      const p = (abs: string | undefined, l: string): RefPart => ({ sheet, r: 0, c: colIndex(l), absR: true, absC: abs === '$', whole: 'col' })
+      a = fn(p(g[9], g[10]), false, true); b = fn(p(g[11], g[12]!), true, true)
+    } else {
+      fmt = row
+      const p = (abs: string | undefined, n: string): RefPart => ({ sheet, r: parseInt(n, 10) - 1, c: 0, absR: abs === '$', absC: true, whole: 'row' })
+      a = fn(p(g[13], g[14]!), false, true); b = fn(p(g[15], g[16]!), true, true)
+    }
+    // both ends deleted: nothing is left of the range
     if (!a || !b) return '#REF!'
-    const fmt = (p: RefPart) => `${p.absC ? '$' : ''}${colName(p.c)}${p.absR ? '$' : ''}${p.r + 1}`
-    return `${sheetPre}${fmt(a)}${isRange ? ':' + fmt(b) : ''}`
+    return `${pre}${fmt(a)}${isRange ? ':' + fmt(b) : ''}`
   })
 }
 
@@ -658,9 +734,11 @@ export function shiftFormula(f: string, dr: number, dc: number): string {
 
 /** Adjusts references of the whole workbook after rows/columns were inserted (count > 0) or deleted (count < 0) in `target`. */
 export function adjustFormula(f: string, ownSheet: string, target: string, axis: 'row' | 'col', at: number, count: number): string {
+  // a deleted range is recognised by its ends crossing each other
+  let start = 0
   return rewriteRefs(f, (p, isEnd, isRange) => {
-    if ((p.sheet ?? ownSheet).toLowerCase() !== target.toLowerCase()) return p
     const v = axis === 'row' ? p.r : p.c
+    if ((p.sheet ?? ownSheet).toLowerCase() !== target.toLowerCase() || (p.whole && p.whole !== axis)) return p
     let nv: number
     if (count > 0) nv = v >= at ? v + count : v
     else {
@@ -670,10 +748,20 @@ export function adjustFormula(f: string, ownSheet: string, target: string, axis:
       else if (!isRange) return null
       else nv = isEnd ? at - 1 : at
     }
-    if (nv < 0) return null
+    if (!isEnd) start = nv
+    else if (nv < start) return null
     return axis === 'row' ? { ...p, r: nv } : { ...p, c: nv }
   })
 }
+
+/** Points the references to sheet `from` at its new name. */
+export function renameSheetRefs(f: string, from: string, to: string): string {
+  if (f[0] !== '=') return f
+  return f.replace(/"(?:[^"]|"")*"|(?<![\p{L}\p{N}_.])('(?:[^']|'')+'|[\p{L}_][\p{L}\p{N}_.]*)!/gu, (m: string, name?: string) => (name && unquote(name).toLowerCase() === from.toLowerCase() ? `${sheetRef(to)}!` : m))
+}
+
+/** Sheet name as written in a formula, quoted when needed. */
+export const sheetRef = (n: string) => (/^[\p{L}_][\p{L}\p{N}_]*$/u.test(n) && !/^[A-Za-z]{1,3}\d+$/.test(n) ? n : `'${n.replace(/'/g, "''")}'`)
 
 /** Quick check used by the UI: does the text start a formula */
 export const isFormula = (s: string) => s.length > 1 && s[0] === '='
